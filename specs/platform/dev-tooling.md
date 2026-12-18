@@ -232,3 +232,4 @@ Thay đổi nhìn thấy được: `yarn build` kiểm thêm ma trận và kế 
 - 2026-11-17 · no-test: bỏ đường dẫn `(auth)/layout.tsx` (không có file) khỏi `MODULES`.
 - 2026-11-17 · no-test: `modules.mjs` gets the new file `DrawerSearch.tsx` under `platform/site-chrome`.
 - 2026-12-18 · CI trên GitHub báo 4 test lỗi do chạy chập chờn khi máy chậm: thêm `settleRequests` (`tests/_support/msw-server.ts`, gọi ở `afterEach`) để request của test trước không rơi vào test sau; test hiệu ứng hiện thẻ của shop khóa `gsap.to` để không phụ thuộc đồng hồ. no-test: chỉ đổi hạ tầng test, các test hiện có là kiểm chứng.
+- 2026-12-18 · Thêm quy trình nhánh và deploy (`.agent/skills/14-git-workflow.md`, skill `branch` và `deploy`): `main → <loại>/<tên> → PR → main`, `/deploy` chạy đúng các cổng của CI trước khi push và không bao giờ push thẳng vào `main`. Bỏ qua nhánh `dev` vì Vercel chỉ deploy từ `main`. no-test: chỉ thêm tài liệu hướng dẫn cho AI, không có mã chạy.

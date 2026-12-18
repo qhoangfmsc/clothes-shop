@@ -112,6 +112,7 @@ Mỗi module (entry của `MODULES`) sở hữu một spec `specs/<doc>.md` và 
 - **`yarn test:progress`**: tiến độ luôn được tính từ repo (spec, thư mục test, `scripts/quality-baseline.json`), không có sổ ghi tay. Mỗi module có trạng thái `done` (spec `Implemented` với phạm vi `toàn module`, ma trận đủ, số test không ít hơn số luồng, đã rời baseline), `partial` (có spec và test nhưng còn thiếu, kèm danh sách thiếu) hoặc `pending` (chưa có spec hoặc test, hoặc còn trong baseline). `--batch N` in bảng làm việc: lý do và trọng tâm của batch, và với mỗi module: số file và số dòng code, đường dẫn doc/spec/test, số luồng và số test (đếm `it(`/`test(`, một bảng `it.each` tính một), gợi ý chiều auth/permission theo vị trí (`admin/` → có cả hai; trang riêng của khách → auth; trang công khai → xem có `requireAuth` không), 8 file lớn nhất, các ô còn thiếu. `--verify N` thoát 1 nếu batch N còn module chưa `done`.
 - **`yarn test:mutants <module>`**: áp từng phần tử của `tests/<module>/mutants.json` lên file thật (thay lần xuất hiện đầu tiên của `find` bằng `replace`), chạy `vitest run` trên các file test của đột biến (trường `tests`, mặc định cả `tests/<module>`) với báo cáo JSON, khôi phục file (cả khi nhận SIGINT/SIGTERM hoặc thoát), in số test đỏ; thoát 1 nếu có đột biến không làm test nào đỏ, `find` không khớp, hoặc danh sách rỗng. `platform/auth` có 14 đột biến và bắt cả 14.
 - Quy trình đầy đủ cho một phiên: `.agent/skills/13-test-process.md` (skill `test-process`).
+- Nhánh và deploy: `.agent/skills/14-git-workflow.md`, hai skill `branch` (`/branch`: nhánh `<loại>/<tên>` từ `main` mới nhất) và `deploy` (`/deploy`: cổng như CI, push, PR vào `main`, chờ CI xanh, merge; Vercel tự deploy khi `main` đổi).
 
 ### 4.3d CI
 
@@ -143,5 +144,5 @@ Mỗi module (entry của `MODULES`) sở hữu một spec `specs/<doc>.md` và 
 ### 4.7 Nơi đặt quy tắc
 
 - `CLAUDE.md`: quy tắc dự án (vòng lặp spec → test → code → docs, nguyên tắc thiết kế, docs là sự thật về code, code tiếng Anh/UI qua i18n, list/error/toast chuẩn hóa, dùng lại component chung).
-- `.agent/rules/` (`coding.md`, `components.md`, `design-system.md`, `module-docs.md`, `quality-loop.md`, `responsive.md`) — luôn bật; `.agent/skills/01…12-*.md` — hướng dẫn chi tiết (`09-tech-specs`, `10-testing`, `11-design-principles`, `12-review-checklist`); `.claude/skills/<tên>/SKILL.md` — bản rút gọn trỏ về skill tương ứng.
+- `.agent/rules/` (`coding.md`, `components.md`, `design-system.md`, `module-docs.md`, `quality-loop.md`, `responsive.md`) — luôn bật; `.agent/skills/01…14-*.md` — hướng dẫn chi tiết (`09-tech-specs`, `10-testing`, `11-design-principles`, `12-review-checklist`); `.claude/skills/<tên>/SKILL.md` — bản rút gọn trỏ về skill tương ứng.
 - Đường dẫn BE để đối chiếu: `/Users/quochoang/Documents/Projects/clothes-shop-api/` (không sửa code BE từ repo này).
