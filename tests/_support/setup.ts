@@ -6,7 +6,7 @@ import { installBrowserApis, resetBrowserApis } from "./browser-apis";
 import { intlServer } from "./intl-server";
 import { installMatchMedia, media } from "./media-query";
 import { installPointerEvent } from "./pointer-event";
-import { server, settleRequests } from "./msw-server";
+import { server } from "./msw-server";
 import { navigation } from "./navigation";
 
 /* Modules that cannot run in a unit test are replaced for every test (details in each stand-in):
@@ -26,9 +26,8 @@ beforeAll(() => {
   installBrowserApis();
 });
 
-afterEach(async () => {
+afterEach(() => {
   cleanup();
-  await settleRequests();
   server.resetHandlers();
   localStorage.clear();
   sessionStorage.clear();

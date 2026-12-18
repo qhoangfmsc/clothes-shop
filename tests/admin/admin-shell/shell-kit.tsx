@@ -1,3 +1,5 @@
+import { expect } from "vitest";
+import { waitFor } from "@testing-library/react";
 import AdminLayoutClient from "@/src/app/[locale]/(admin)/AdminLayoutClient";
 import { countsApi, unlockSystem, type CountsAnswer } from "@/tests/_support/admin";
 export { countsApi };
@@ -30,5 +32,8 @@ export async function renderShell(options: ShellOptions = {}) {
     </AdminLayoutClient>,
     { as, locale, waitForAuth }
   );
+  /* An admin's layout asks for the counts once it shows; ending the test earlier leaks that request into the next test */
+  const mayEnter = as === "adminFull" || (path === "/admin/orders" && as !== "guest" && as !== "user");
+  if (mayEnter && unlocked && waitForAuth !== false) await waitFor(() => expect(calls.counts).toBeGreaterThan(0));
   return { calls, ...view };
 }
