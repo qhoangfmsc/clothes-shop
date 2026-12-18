@@ -7,7 +7,7 @@ import { Link } from "@/src/i18n/navigation";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import type { Product } from "@/src/types/product";
-import { ArrowDown, ArrowRight, Mail } from "lucide-react";
+import { ArrowDown, ArrowRight } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useMoney } from "@/src/hooks/use-money";
 import ShopProductsClient from "../../shop/_components/ShopProductsClient";
@@ -437,33 +437,6 @@ export default function NewInClient({ products, total, heroBanners }: NewInClien
           </div>
         </section>
       )}
-
-      {/* ═══ 6. NEWSLETTER CTA ═══ */}
-      <section className="bleed [--bleed-px:1rem] flex flex-col items-center text-center py-20 gap-6 bg-[var(--color-obsidian)]">
-        <div className="w-12 h-12 rounded-full border border-[rgba(201,169,110,0.3)] flex items-center justify-center text-[var(--color-champagne-gold)]">
-          <Mail size={20} />
-        </div>
-        <h2 className="font-display text-[clamp(1.5rem,4vw,2.5rem)] font-light text-[var(--color-pearl-cream)] tracking-[-0.04em] leading-[105%]">
-          {t("newsletter.title")}
-        </h2>
-        <p className="font-primary text-base font-normal text-[rgba(255,255,255,0.5)] tracking-[-0.02em] leading-[160%] max-w-[25rem]">
-          {t("newsletter.description")}
-        </p>
-        <form className="flex gap-2 w-full max-w-[25rem]" onSubmit={(e) => e.preventDefault()}>
-          <input
-            type="email"
-            className="flex-1 py-3 px-5 rounded-full border border-[rgba(255,255,255,0.15)] bg-[rgba(255,255,255,0.06)] text-[var(--color-pearl-cream)] font-primary text-sm font-normal tracking-[-0.02em] outline-none transition-colors duration-150 placeholder:text-[rgba(255,255,255,0.3)] focus:border-[var(--color-champagne-gold)]"
-            placeholder={t("newsletter.placeholder")}
-            aria-label={t("newsletter.emailAria")}
-          />
-          <button
-            type="submit"
-            className="py-3 px-6 rounded-full border-none bg-[var(--color-champagne-gold)] text-[var(--text-on-gold)] font-primary text-xs font-normal tracking-[0.08em] uppercase cursor-pointer transition-all duration-150 hover:bg-[var(--accent-hover)] hover:scale-[1.03]"
-          >
-            {t("newsletter.join")}
-          </button>
-        </form>
-      </section>
     </>
   );
 }

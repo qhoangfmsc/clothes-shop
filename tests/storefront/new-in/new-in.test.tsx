@@ -11,7 +11,7 @@ import { intlServerModule } from "@/tests/_support/intl-server";
 import { msg } from "@/tests/_support/messages";
 import { product, products, renderShop, shopApi, type RenderShopOptions, type ShopApiOptions } from "../shop/shop-kit";
 
-/* The new-in page: hero, ticker, two spotlights, the grid of new products and the newsletter box (specs/storefront/new-in.md, flows NI-1 to NI-8E). */
+/* The new-in page: hero, ticker, two spotlights, the grid of new products and the end of the page (specs/storefront/new-in.md, flows NI-1 to NI-8E). */
 
 const N = (key: string, locale: "vi" | "en" = "vi") => msg(`public.newIn.${key}`, locale);
 const decoded = (value: string | null) => decodeURIComponent(value ?? "");
@@ -261,26 +261,13 @@ describe("NI-5 the grid of new products", () => {
   });
 });
 
-describe("NI-6 the newsletter box", () => {
-  it("invites with a title, a line, an email field with a name and a join button", async () => {
-    await client();
+describe("NI-6 the end of the page", () => {
+  it("has no form, no email field and no sign-up heading at the end", async () => {
+    const { container } = await client();
 
-    expect(screen.getByRole("heading", { level: 2, name: N("newsletter.title") })).toBeInTheDocument();
-    expect(screen.getByText(N("newsletter.description"))).toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: N("newsletter.emailAria") })).toHaveAttribute("type", "email");
-    expect(screen.getByRole("textbox", { name: N("newsletter.emailAria") })).toHaveAttribute("placeholder", N("newsletter.placeholder"));
-    expect(screen.getByRole("button", { name: N("newsletter.join") })).toHaveAttribute("type", "submit");
-  });
-
-  it("sends nothing anywhere when submitted: the page stays, and so does what was typed", async () => {
-    const view = await client();
-    const email = screen.getByRole("textbox", { name: N("newsletter.emailAria") });
-    await userEvent.type(email, "mai@example.com");
-
-    const notPrevented = fireEvent.submit(email.closest("form")!);
-
-    expect(notPrevented).toBe(false);
-    expect(email).toHaveValue("mai@example.com");
-    expect(view.calls.products).toEqual([]);
+    expect(container.querySelector("form")).toBeNull();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 2, name: /newsletter|đừng bỏ lỡ|never miss/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: N("grid.title") })).toBeInTheDocument();
   });
 });

@@ -26,12 +26,5 @@
   "grid": {
     "label": "Vừa ra mắt",
     "title": "Tất cả sản phẩm mới"
-  },
-  "newsletter": {
-    "title": "Đừng bỏ lỡ mẫu mới",
-    "description": "Hãy là người đầu tiên biết khi có sản phẩm mới. Tham gia nhóm thân thiết của chúng tôi để truy cập sớm và xem trước độc quyền.",
-    "placeholder": "email@cua-ban.com",
-    "emailAria": "Địa chỉ email",
-    "join": "Đăng ký"
   }
 }

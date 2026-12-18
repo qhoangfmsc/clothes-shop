@@ -304,41 +304,5 @@
     "tests": [
       "tests/storefront/new-in/new-in.test.tsx"
     ]
-  },
-  {
-    "name": "new-in: the newsletter form submits",
-    "file": "src/app/[locale]/(public)/new-in/_components/NewInClient.tsx",
-    "find": "onSubmit={(e) => e.preventDefault()}",
-    "replace": "onSubmit={() => {}}",
-    "tests": [
-      "tests/storefront/new-in/new-in.test.tsx"
-    ]
-  },
-  {
-    "name": "new-in: the email field is not an email",
-    "file": "src/app/[locale]/(public)/new-in/_components/NewInClient.tsx",
-    "find": "type=\"email\"",
-    "replace": "type=\"text\"",
-    "tests": [
-      "tests/storefront/new-in/new-in.test.tsx"
-    ]
-  },
-  {
-    "name": "new-in: the email field has no name",
-    "file": "src/app/[locale]/(public)/new-in/_components/NewInClient.tsx",
-    "find": "aria-label={t(\"newsletter.emailAria\")}",
-    "replace": "aria-label=\"\"",
-    "tests": [
-      "tests/storefront/new-in/new-in.test.tsx"
-    ]
-  },
-  {
-    "name": "new-in: the join button does not submit",
-    "file": "src/app/[locale]/(public)/new-in/_components/NewInClient.tsx",
-    "find": "type=\"submit\"\n            className=\"py-3 px-6",
-    "replace": "type=\"button\"\n            className=\"py-3 px-6",
-    "tests": [
-      "tests/storefront/new-in/new-in.test.tsx"
-    ]
   }
 ]
