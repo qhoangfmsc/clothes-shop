@@ -1,6 +1,6 @@
 # Tooling, cấu hình & triển khai — Tech spec
 
-> **Nhóm:** Platform · **Cập nhật:** 2026-11-17 · **Trạng thái:** Implemented
+> **Nhóm:** Platform · **Cập nhật:** 2026-12-18 · **Trạng thái:** Implemented
 > **Doc:** [platform/dev-tooling](../../docs/platform/dev-tooling.md) · **Test:** `tests/platform/dev-tooling/`
 
 ## 1. Bối cảnh & mục tiêu
@@ -111,6 +111,7 @@ tests/_support/{identities,messages,navigation,render}.tsx ◄── mọi tests
 | **Một chỗ cho quyền sở hữu** (`gate-env.ownerOf`) | Ba CLI từng chép riêng cùng một hàm | Giữ ba bản chép |
 | **So sánh cây cú pháp đã bỏ comment** để nhận ra thay đổi chỉ có comment | Rút gọn comment không đổi hành vi nên không đáng buộc doc, spec và test của từng module; so cây cú pháp thì đổi kiểu hay đổi code vẫn bị bắt | Cờ miễn trừ trong spec (module chưa có spec thì không có chỗ ghi); so văn bản đã xoá comment bằng regex (sai với chuỗi và regex literal); `ts.transpileModule` (xoá kiểu nên bỏ sót thay đổi kiểu) |
 | **Làm nóng tuần tự ở `globalSetup`** thay vì thử lại hoặc giảm số worker | Gốc lỗi là biên dịch lạnh song song, nên tránh nó thay vì che bằng retry; chi phí vài giây một lần, không đổi test nào | `retries` (che lỗi thật bằng lần chạy lại), `workers: 1` (chậm cả bộ test), một test setup riêng (chỉ một project phụ thuộc vào nó) |
+| **Chờ request đang bay ở cuối mỗi test** (`settleRequests` trong `afterEach`) | Một request test trước bỏ dở có thể rơi vào handler của test sau (CI chậm làm lộ ra: lần gọi lọt vào `calls`); chờ tối đa 2 s rồi mới dọn handler thì mỗi test chỉ thấy request của chính nó | Thêm `retry` (che lỗi thật), `await` riêng trong từng test (phải nhớ làm ở mọi nơi) |
 | **Functional core** (`quality-lib`, `progress-lib`) | Luật kiểm tra test được không cần dựng cây thư mục | Đọc file lẫn trong luật |
 
 ### Kiến trúc
@@ -230,3 +231,5 @@ Thay đổi nhìn thấy được: `yarn build` kiểm thêm ma trận và kế 
 - 2026-10-26 · no-test: chỉ đổi tên một đường dẫn trong bản đồ module (`tests/platform/dev-tooling` đã kiểm bản đồ). `modules.mjs`: `UserMenu.tsx` của `platform/site-chrome` đổi tên thành `UserAvatar.tsx` (batch 8); `tests/_support/server-tree.tsx` và `intl-server.ts` đã mô tả trong doc.
 - 2026-11-17 · no-test: bỏ đường dẫn `(auth)/layout.tsx` (không có file) khỏi `MODULES`.
 - 2026-11-17 · no-test: `modules.mjs` gets the new file `DrawerSearch.tsx` under `platform/site-chrome`.
+- 2026-12-18 · CI trên GitHub báo 4 test lỗi do chạy chập chờn khi máy chậm: thêm `settleRequests` (`tests/_support/msw-server.ts`, gọi ở `afterEach`) để request của test trước không rơi vào test sau; test hiệu ứng hiện thẻ của shop khóa `gsap.to` để không phụ thuộc đồng hồ. no-test: chỉ đổi hạ tầng test, các test hiện có là kiểm chứng.
+- 2026-12-18 · Thêm quy trình nhánh và deploy (`.agent/skills/14-git-workflow.md`, skill `branch` và `deploy`): `main → <loại>/<tên> → PR → main`, `/deploy` chạy đúng các cổng của CI trước khi push và không bao giờ push thẳng vào `main`. Bỏ qua nhánh `dev` vì Vercel chỉ deploy từ `main`. no-test: chỉ thêm tài liệu hướng dẫn cho AI, không có mã chạy.
