@@ -14,10 +14,10 @@ jobs:
     name: Static checks, unit and component tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: yarn
@@ -42,8 +42,8 @@ jobs:
     # Signed-in flows also need the secret E2E_REFRESH_TOKEN (30 days: when the run says it expired, replace it).
     if: ${{ vars.E2E_BASE_URL != '' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: yarn
@@ -55,7 +55,7 @@ jobs:
           E2E_API_URL: ${{ vars.E2E_API_URL }}
           # Writes stay off here. Turn on E2E_ALLOW_WRITES only for a workflow that targets non-production data.
           E2E_REFRESH_TOKEN: ${{ secrets.E2E_REFRESH_TOKEN }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: playwright-report
