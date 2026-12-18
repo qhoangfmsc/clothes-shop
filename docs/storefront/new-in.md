@@ -1,6 +1,6 @@
 # New In (hàng mới về)
 
-> **Nhóm:** Storefront (public) · **Route:** `/[locale]/new-in` · **Cập nhật:** 2026-11-17
+> **Nhóm:** Storefront (public) · **Route:** `/[locale]/new-in` · **Cập nhật:** 2026-12-18
 > **Code:** `(public)/new-in/` — `page.tsx`, `loading.tsx`, `_components/NewInClient.tsx`
 > **i18n:** `public.newIn`
 
@@ -20,7 +20,6 @@ Giới thiệu những sản phẩm gắn badge `new` để khách quay lại th
 | Ticker | Dải chữ `newDrop · limited · handcrafted` chạy ngang (`ni-ticker-scroll` 18 s, chỉ khi cho phép chuyển động) |
 | Spotlight | Hai sản phẩm đầu: nhãn ("Editor's pick", "Most wanted"; dự phòng "Featured"), tên, mô tả, giá, ảnh, nút "Shop now" |
 | Lưới sản phẩm (`#new-drops`) | Dùng lại `ShopProductsClient` (lọc theo mức giá VND/size/màu, sắp xếp, "Xem thêm" 25/lần, chỉ tải trang kế; `scope` `badge: "new"`) |
-| Newsletter | Ô nhập email + nút; form chỉ chặn submit mặc định (`onSubmit` → `preventDefault`), chưa gửi đi đâu |
 
 ## 4. Chi tiết
 

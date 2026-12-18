@@ -1,6 +1,6 @@
 # New in (hàng mới về) — Tech spec
 
-> **Nhóm:** Storefront · **Cập nhật:** 2026-11-17 · **Trạng thái:** Implemented
+> **Nhóm:** Storefront · **Cập nhật:** 2026-12-18 · **Trạng thái:** Implemented
 > **Doc:** [storefront/new-in](../../docs/storefront/new-in.md) · **Test:** `tests/storefront/new-in/`
 
 ## 1. Bối cảnh & mục tiêu
@@ -23,7 +23,7 @@ Trang "hàng mới" kéo khách quay lại xem sản phẩm mới. Sai ở đây
 - **Dải chữ.** Ba cụm, lặp hai lần.
 - **Spotlight.** Hai sản phẩm đầu (một nếu chỉ có một, không có nếu rỗng): nhãn, tên, mô tả, giá theo ngôn ngữ (đặt may: "giá theo yêu cầu"), ảnh, nút "Mua ngay" tới trang sản phẩm (thiếu danh mục → `/shop`); màu nền riêng, khối thứ hai đảo bên.
 - **Lưới.** `ShopProductsClient` với tổng của BE, phạm vi `badge: new`; "Xem thêm" hỏi trang kế vẫn với `badge=new`.
-- **Đăng ký tin.** Ô email (có tên truy cập) và nút; gửi form chỉ chặn hành vi mặc định, không gửi đi đâu.
+- **Kết trang.** Trang kết thúc ở spotlight thứ hai: không có ô email hay form đăng ký tin (BE không có nơi nhận email).
 
 ## 4. Thiết kế
 
@@ -41,6 +41,7 @@ page.tsx (server) ─► server-fetchers (data-layer) ─► BE
 |---|---|---|
 | **Dùng lại `ShopProductsClient` với phạm vi** | Lưới, lọc, sắp xếp và "Xem thêm" của shop đã đúng và được test; trang này chỉ thêm `badge: new` | Chép lưới sang đây |
 | **Server render trang đầu** | Spotlight và lưới đầu có trong HTML cho công cụ tìm kiếm | Tải ở client |
+| **Không có khối đăng ký tin** | Form không gửi đi đâu thì khách tưởng đã đăng ký mà không có gì được lưu; chưa có BE nhận email, chưa có dịch vụ gửi email, chưa có cách hủy đăng ký | Giữ form chặn submit (đánh lừa khách), thêm endpoint BE ngay (email thu được chưa dùng vào đâu) |
 | **GSAP dọn bằng `ctx.revert()`** | Rời trang không để lại hiệu ứng cuộn | Để hiệu ứng tự tắt |
 
 ### Kiến trúc
@@ -74,7 +75,7 @@ Chuỗi qua `public.newIn`; tiền qua `useMoney`. Test dùng `shop-kit.tsx` c�
 | NI-3 | Dải chữ: ba cụm hai lần | đúng | khách | component | `tests/storefront/new-in/new-in.test.tsx` |
 | NI-4 | Spotlight: hai / một / không sản phẩm, nhãn, giá, đặt may, link, màu nền, đảo bên | đúng | khách | component | `tests/storefront/new-in/new-in.test.tsx` |
 | NI-5 | Lưới: tiêu đề, tổng, "Xem thêm" vẫn chỉ `badge=new` | đúng | khách | component | `tests/storefront/new-in/new-in.test.tsx` |
-| NI-6 | Khối đăng ký: nội dung, trường email, gửi form không đi đâu | đúng | khách | component | `tests/storefront/new-in/new-in.test.tsx` |
+| NI-6 | Cuối trang không có form, ô email hay tiêu đề đăng ký tin | đúng | khách | component | `tests/storefront/new-in/new-in.test.tsx` |
 
 Coverage: ngưỡng riêng cho các file của module trong `tests/_support/coverage.json`.
 
@@ -82,13 +83,13 @@ Coverage: ngưỡng riêng cho các file của module trong `tests/_support/cove
 
 | Phát hiện | Hành vi hiện tại (test khóa) |
 |---|---|
-| Khối đăng ký nhận tin hứa mà không gửi đi đâu: bấm "Đăng ký" không có phản hồi | Hành vi hiện tại, test khóa (NI-6); cần endpoint BE hoặc bỏ khối |
 | Trang đầu server lỗi thì cả trang lỗi | Sản phẩm không đọc được ném lỗi để trang lỗi hiện (NI-1E); banner không bao giờ làm hỏng trang |
 | Tim và nút giỏ trong lưới là của thẻ shop | Khóa ở [shop](./shop.md) (SHP-11, SHP-12) |
 
-Thay đổi nhìn thấy được: không (không đổi hành vi nhìn thấy).
+Thay đổi nhìn thấy được: khối đăng ký tin ở cuối trang không còn.
 
 ## 8. Lịch sử thay đổi
 
 - 2026-10-25 · Viết spec và test cho toàn module (batch 6), kiểm thử đột biến. Không đổi code của module.
 - 2026-11-17 · no-test: kiểm bởi `tests/platform/design-system` (DSN-7). Các dải nền (xem doc) dùng `.bleed` để phủ hết chiều ngang trên màn rộng hơn 1920 px; nội dung không đổi.
+- 2026-12-18 · Bỏ khối đăng ký tin ở cuối trang (form không gửi đi đâu); NI-6 đổi thành kiểm tra trang không còn form; bỏ ba đột biến của khối này; xóa khóa `newsletter` khỏi `public.newIn` (vi, en).

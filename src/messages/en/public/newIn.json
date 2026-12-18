@@ -26,12 +26,5 @@
   "grid": {
     "label": "Just Dropped",
     "title": "All New Pieces"
-  },
-  "newsletter": {
-    "title": "Never Miss a Drop",
-    "description": "Be the first to know when new pieces land. Join our inner circle for early access and exclusive previews.",
-    "placeholder": "your@email.com",
-    "emailAria": "Email address",
-    "join": "Join"
   }
 }
