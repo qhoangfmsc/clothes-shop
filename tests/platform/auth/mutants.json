@@ -91,5 +91,77 @@
     "tests": [
       "tests/platform/auth/use-api-auth.test.tsx"
     ]
+  },
+  {
+    "name": "auth: logout no longer tells the BE",
+    "file": "src/contexts/auth-context.tsx",
+    "find": "    void revokeSessionOnServer(access, refresh);\n",
+    "replace": ""
+  },
+  {
+    "name": "auth: logout reads the tokens after clearing them",
+    "file": "src/contexts/auth-context.tsx",
+    "find": "    const access = getAccessToken();\n    const refresh = getRefreshToken();\n    clearTokens();\n    setUser(null);",
+    "replace": "    clearTokens();\n    const access = getAccessToken();\n    const refresh = getRefreshToken();\n    setUser(null);"
+  },
+  {
+    "name": "auth: the logout request sends the bare token",
+    "file": "src/lib/session.ts",
+    "find": "headers: { Authorization: `Bearer ${token}` }, keepalive: true });",
+    "replace": "headers: { Authorization: token }, keepalive: true });"
+  },
+  {
+    "name": "auth: the logout request is not kept alive",
+    "file": "src/lib/session.ts",
+    "find": "headers: { Authorization: `Bearer ${token}` }, keepalive: true });",
+    "replace": "headers: { Authorization: `Bearer ${token}` } });"
+  },
+  {
+    "name": "auth: the renewal request is not kept alive",
+    "file": "src/lib/session.ts",
+    "find": "body: JSON.stringify({ refreshToken: refresh }),\n      keepalive: true,",
+    "replace": "body: JSON.stringify({ refreshToken: refresh }),"
+  },
+  {
+    "name": "auth: any error answer triggers a refresh",
+    "file": "src/lib/session.ts",
+    "find": "if ((first && first.status !== 401) || !refresh) return;",
+    "replace": "if (!refresh) return;"
+  },
+  {
+    "name": "auth: it renews without a refresh token",
+    "file": "src/lib/session.ts",
+    "find": "if ((first && first.status !== 401) || !refresh) return;",
+    "replace": "if (first && first.status !== 401) return;"
+  },
+  {
+    "name": "auth: a refused renewal is still used",
+    "file": "src/lib/session.ts",
+    "find": "    if (!renewed.ok) return;\n",
+    "replace": ""
+  },
+  {
+    "name": "auth: it asks again without a new token",
+    "file": "src/lib/session.ts",
+    "find": "if (accessToken) await logout(accessToken);",
+    "replace": "await logout(accessToken);"
+  },
+  {
+    "name": "auth: the second try reuses the old token",
+    "file": "src/lib/session.ts",
+    "find": "if (accessToken) await logout(accessToken);",
+    "replace": "if (accessToken) await logout(access as string);"
+  },
+  {
+    "name": "auth: the renewal uses the stored refresh token",
+    "file": "src/lib/session.ts",
+    "find": "body: JSON.stringify({ refreshToken: refresh }),\n      keepalive: true,",
+    "replace": "body: JSON.stringify({ refreshToken: getRefreshToken() }),\n      keepalive: true,"
+  },
+  {
+    "name": "auth: a logout failure is thrown",
+    "file": "src/lib/session.ts",
+    "find": "  } catch {\n    /* offline or refused: nothing more to do */\n  }",
+    "replace": "  } catch (error) {\n    throw error;\n  }"
   }
 ]
