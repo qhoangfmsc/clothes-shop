@@ -33,8 +33,8 @@ export function readJwtExp(token: string): number | null {
 }
 
 /** Is the refresh token good? Expiry is read locally; otherwise the API answers (also covers a disabled account). */
-export async function checkSession(options: { apiUrl: string; refreshToken: string; now?: number }): Promise<SessionCheck> {
-  const { apiUrl, refreshToken, now = Date.now() } = options;
+export async function checkSession(options: { apiUrl: string; refreshToken: string; now?: number; timeoutMs?: number }): Promise<SessionCheck> {
+  const { apiUrl, refreshToken, now = Date.now(), timeoutMs = 15_000 } = options;
   if (!refreshToken) return { status: "missing" };
 
   const exp = readJwtExp(refreshToken);
@@ -47,6 +47,7 @@ export async function checkSession(options: { apiUrl: string; refreshToken: stri
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ refreshToken }),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (error) {
     return { status: "unreachable", reason: error instanceof Error ? error.message : String(error) };
