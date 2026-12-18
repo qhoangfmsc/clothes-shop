@@ -1,7 +1,7 @@
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { http, HttpResponse } from "msw";
+import { delay, http, HttpResponse } from "msw";
 import { afterEach, describe, expect, it } from "vitest";
 import { checkSession, explainCheck, loadE2EEnv, maskEmail, readJwtExp } from "@/tests/_support/e2e-session";
 import { API } from "@/tests/_support/api";
@@ -77,6 +77,20 @@ describe("checkSession", () => {
 
     expect(check).toEqual({ status: "rejected", httpStatus: 401 });
     expect(explainCheck(check)).toContain("HTTP 401");
+  });
+
+  it("is unreachable, and says so, when the API does not answer within the time limit", async () => {
+    server.use(
+      http.post(`${API}/api/auth/refresh`, async () => {
+        await delay(400);
+        return HttpResponse.json({ accessToken: "a" });
+      })
+    );
+
+    const check = await checkSession({ apiUrl: API, refreshToken: jwt(inDays(20)), now: NOW, timeoutMs: 50 });
+
+    expect(check).toMatchObject({ status: "unreachable" });
+    expect(check.status === "unreachable" && check.reason).toMatch(/timeout|abort/i);
   });
 
   it("is unreachable on a network failure", async () => {
