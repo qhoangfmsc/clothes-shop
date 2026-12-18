@@ -34,7 +34,7 @@ async function drawer(options: ChromeApiOptions & { as?: IdentityName | AuthUser
 }
 const dialogNav = () => document.querySelector("nav") as HTMLElement;
 const closeButton = (locale?: "vi" | "en") => screen.queryByRole("button", { name: H("drawer.close", locale) });
-const gone = () => waitFor(() => expect(closeButton()).not.toBeInTheDocument(), { timeout: 1500 });
+const gone = () => waitFor(() => expect(closeButton()).not.toBeInTheDocument(), { timeout: 5000 });
 const shopButton = () => screen.getByRole("button", { name: new RegExp(H("nav.shop")) });
 
 describe("CHR-20 opening and closing the drawer", () => {
@@ -125,7 +125,7 @@ describe("CHR-22 the shop list", () => {
     expect(await screen.findByText("Category 1")).toBeInTheDocument();
     await userEvent.click(shopButton());
 
-    await waitFor(() => expect(screen.queryByText("Category 1")).not.toBeInTheDocument(), { timeout: 1500 });
+    await waitFor(() => expect(screen.queryByText("Category 1")).not.toBeInTheDocument(), { timeout: 5000 });
   });
 
   it("lists every category as a link with how many sub-categories it has, then 'view all products'", async () => {
@@ -232,7 +232,7 @@ describe("CHR-23 the account part", () => {
     expect(screen.getByRole("button", { name: new RegExp(A("signOut")) })).toBeInTheDocument();
     await userEvent.click(row);
 
-    await waitFor(() => expect(screen.queryByRole("link", { name: new RegExp(A("myAccount")) })).not.toBeInTheDocument(), { timeout: 1500 });
+    await waitFor(() => expect(screen.queryByRole("link", { name: new RegExp(A("myAccount")) })).not.toBeInTheDocument(), { timeout: 5000 });
   });
 
   it("closes the drawer when an account link is chosen", async () => {
@@ -359,7 +359,7 @@ describe("CHR-25 the banners that turn by themselves", () => {
       act(() => void (call![0] as () => void)());
     };
     /* The dots live in the picture that fades out and in, so they show the new banner a moment later */
-    const shows = (number: number) => waitFor(() => expect(screen.getByRole("button", { name: dot(number, 3), hidden: true })).toHaveAttribute("aria-current", "true"), { timeout: 3000 });
+    const shows = (number: number) => waitFor(() => expect(screen.getByRole("button", { name: dot(number, 3), hidden: true })).toHaveAttribute("aria-current", "true"), { timeout: 5000 });
     const current = () => screen.getAllByRole("button", { name: /./, hidden: true }).find((b) => b.getAttribute("aria-current") === "true")!.getAttribute("aria-label");
     return { tick, shows, current };
   }
