@@ -171,6 +171,26 @@ describe("ID-4 logout", () => {
     await waitFor(() => expect(sent).toEqual(["Bearer tok"]));
   });
 
+  it("asks the BE once when the button is pressed twice in a row", async () => {
+    let asked = 0;
+    await signedIn(
+      http.post(`${API}/api/auth/logout`, () => {
+        asked += 1;
+        return HttpResponse.json({ success: true });
+      })
+    );
+
+    act(() => {
+      auth.logout();
+      auth.logout();
+    });
+
+    await waitFor(() => expect(asked).toBe(1));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(asked).toBe(1);
+    expect(screen.getByTestId("user")).toHaveTextContent("none");
+  });
+
   it("signs out at once even when the BE cannot be reached", async () => {
     let asked = 0;
     await signedIn(

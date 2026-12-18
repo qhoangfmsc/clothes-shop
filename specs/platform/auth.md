@@ -154,7 +154,7 @@ Test đặc tả hành vi **chạy xanh trên code cũ trước khi refactor** v
 | ID-2 | `/me` lỗi → refresh ok → có `user`; refresh lỗi → xóa token, thành khách | lỗi | user | component | `tests/platform/auth/auth-context.test.tsx` |
 | ID-3 | `login` lưu token + email gợi ý, đặt `user` | đúng | khách | component | `tests/platform/auth/auth-context.test.tsx` |
 | ID-3E | `login` lỗi từ BE → `ApiError`, vẫn là khách | lỗi | khách | component | `tests/platform/auth/auth-context.test.tsx` |
-| ID-4 | `logout` xóa token và `user` ngay, giữ email gợi ý, và báo BE thu hồi bằng token vừa có; không báo BE khi không có token | đúng | user | component | `tests/platform/auth/auth-context.test.tsx` |
+| ID-4 | `logout` xóa token và `user` ngay, giữ email gợi ý, và báo BE thu hồi bằng token vừa có; bấm hai lần liền chỉ báo BE một lần (lần hai không còn token); không báo BE khi không có token | đúng | user | component | `tests/platform/auth/auth-context.test.tsx` |
 | ID-5 | Event hết phiên → `user = null` | lỗi | user | component | `tests/platform/auth/auth-context.test.tsx` |
 | ID-6 | Trang cuối cùng: ghi đường dẫn + query; bỏ `/login`, `/unauthorized`; chặn giá trị không phải đường dẫn trong app | đúng | — | component | `tests/platform/auth/auth-context.test.tsx` |
 | PERM-1 | Khách không có quyền, vai trò hay truy cập admin nào; điều kiện rỗng thì thỏa | đúng | khách | unit | `tests/platform/auth/permissions.test.ts` |
