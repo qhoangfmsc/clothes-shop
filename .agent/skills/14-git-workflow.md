@@ -19,15 +19,15 @@ Hai lệnh cho một chức năng mới: **`/branch`** (bắt đầu) và **`/de
 
 ## /deploy
 
-1. Phải đang ở nhánh chức năng (không phải `main`) và cây làm việc sạch; còn thay đổi hợp lệ thì commit trước.
-2. Chạy **đúng những gì CI chạy**, theo thứ tự, dừng ở lỗi đầu tiên và sửa gốc rễ (không bỏ qua, không thêm `retry`):
+1. Phải đang ở nhánh chức năng (không phải `main`) và cây làm việc sạch; còn thay đổi hợp lệ thì commit trước, chỉ `git add` từng file thuộc việc này (không `git add -A`, loại `.env*`, token, file tạm).
+2. Chạy **đúng những gì CI chạy**, theo thứ tự, dừng ở lỗi đầu tiên và sửa gốc rễ (không bỏ qua, không thêm `retry`, không `--no-verify`):
    `yarn i18n:check` · `yarn conventions:check` · `yarn docs:check` · `yarn quality:check` · `yarn docs:check --changed --base=origin/main` · `yarn quality:check --changed --base=origin/main` · `yarn typecheck` · `yarn lint` · `CI=1 yarn test:coverage` (nền, mất vài phút; không dùng `--retry`).
-3. `git fetch origin`; nếu `main` đã đi xa hơn thì rebase hoặc merge `main` vào nhánh, chạy lại cổng bị ảnh hưởng.
-4. `git push -u origin <nhánh>` (không bao giờ `--force`).
-5. Mở PR vào `main`: có `gh` thì dùng `gh pr create`; không có thì đưa đường dẫn `https://github.com/qhoangfmsc/clothes-shop/compare/main...<nhánh>?expand=1` kèm tiêu đề và mô tả đã soạn sẵn (tóm tắt thay đổi, cổng đã chạy, kết quả).
-6. Chờ CI của PR: lấy kết quả từ `https://api.github.com/repos/qhoangfmsc/clothes-shop/actions/runs?head_sha=<sha>` (repo công khai, không cần token). Đỏ thì đọc annotation của job, sửa, push lại; không merge khi đỏ.
-7. CI xanh thì merge PR bằng merge commit (như PR #1): `gh pr merge --merge` nếu có `gh`; không có thì nhờ bạn bấm Merge và đợi bạn báo. Không bao giờ push thẳng vào `main`.
-8. Sau merge: `git switch main && git pull --ff-only`, kiểm tra lần chạy CI trên `main` và trạng thái commit (`.../commits/<sha>/status`, Vercel báo ở đây); xóa nhánh cục bộ (`git branch -d`) và nhánh trên remote.
+3. `git fetch origin`; nếu `main` đã đi xa hơn thì merge `origin/main` vào nhánh (không rebase nhánh đã push), chạy lại các cổng bị ảnh hưởng.
+4. `git push -u origin <nhánh>` (không bao giờ `--force`, không bao giờ push thẳng vào `main`).
+5. Mở PR: `gh pr create --base main --head <nhánh>`; mô tả gồm thay đổi, cổng đã chạy và kết quả, rủi ro. File mô tả viết vào scratchpad, không vào repo. PR đã có thì dùng lại.
+6. Chờ CI: `gh pr checks <số> --watch`. Đỏ thì `gh run view <run-id> --log-failed`, đọc log thật rồi mới kết luận nguyên nhân, sửa gốc rễ, push lại; tối đa 3 vòng rồi dừng và báo. Lỗi hạ tầng (job bị huỷ, runner lỗi): `gh run rerun --failed` đúng một lần. Test chập chờn thì cô lập test (chờ đúng việc test khởi động), không retry.
+7. Không merge khi job nào của GitHub Actions chưa xanh. Xanh thì merge bằng merge commit: `gh pr merge <số> --merge --delete-branch` (không `--squash`, không `--admin`). Check Vercel Preview không chặn merge nhưng phải được báo trong báo cáo (đỏ thì nêu lý do).
+8. Sau merge: `git switch main && git pull --ff-only`, xóa nhánh cục bộ, chờ CI trên `main` (`gh run watch`) và đọc trạng thái Vercel Production (`gh api repos/<owner>/<repo>/commits/<sha>/status`). CI hoặc Production đỏ trên `main` thì sửa tiếp bằng một nhánh mới, đây là việc ưu tiên số một.
 9. Báo cáo bằng tiếng Việt: nhánh, PR, cổng đã chạy, CI, Vercel, việc còn lại, kết thúc bằng mục **"Vì sao"** ngắn.
 
-`/deploy` là sự cho phép để push nhánh, mở PR và merge khi mọi cổng xanh. Dừng lại hỏi khi: cổng đỏ không sửa được, xung đột khi rebase, CI đỏ sau hai lần sửa, hoặc có việc không nằm trong luồng này (đẩy `main`, xóa nhánh người khác, bật `E2E_ALLOW_WRITES`). Không bao giờ in token hay đọc `.env.*.local`.
+`/deploy` là sự cho phép để commit, push, mở PR và merge khi mọi job xanh. Dừng lại hỏi khi: cổng đỏ không sửa được, xung đột khi merge `main` vào nhánh, CI đỏ sau 3 vòng, hoặc có việc không nằm trong luồng này (đẩy `main`, xóa nhánh người khác, `--admin`, `--force`, bật `E2E_ALLOW_WRITES`). Không bao giờ in token hay đọc `.env.*.local`.
