@@ -1,6 +1,6 @@
 # Auth (phiên đăng nhập) — Tech spec
 
-> **Nhóm:** Platform · **Cập nhật:** 2026-10-22 · **Trạng thái:** Implemented
+> **Nhóm:** Platform · **Cập nhật:** 2026-12-18 · **Trạng thái:** Implemented
 > **Doc:** [platform/auth](../../docs/platform/auth.md) · **Test:** `tests/platform/auth/`
 
 ## 1. Bối cảnh & mục tiêu
@@ -36,6 +36,7 @@ Hậu quả: sửa lỗi refresh ở một nơi dễ quên nơi kia; hai bản d
 Hành vi bất biến (mỗi dòng có test ở mục 6):
 
 - **Token**: access ở `localStorage["clothes_shop_access_token"]`, refresh ở `["clothes_shop_refresh_token"]`. Phía server (không có `window`) đọc trả `null`.
+- **Đăng xuất thu hồi token ở BE**: `logout()` xóa token và `user` ngay (không chờ mạng), rồi gọi `revokeSessionOnServer(access, refresh)` với hai token lấy *trước khi xóa*: `POST {API}/api/auth/logout` bằng `Bearer <access>` (BE tăng `tokenVersion`, đăng xuất mọi thiết bị, trả 200 `{ success: true }`). Access token đã hết hạn (401) và có refresh token thì làm mới bằng refresh token đó rồi gọi lại đúng một lần. Mọi lỗi (mất mạng, BE từ chối, không có token) đều bị nuốt: phía FE đã đăng xuất. Không phát `auth:session-expired` và không đụng `localStorage`.
 - **Gắn token**: request có phiên gửi `Authorization: Bearer <access>` khi có access token; không có thì không gửi header đó. `public: true` (chỉ `apiFetch`) không bao giờ gửi.
 - **401 → refresh → thử lại một lần**: chỉ khi request có phiên. Refresh = `POST {API}/api/auth/refresh` body `{ refreshToken }`; thành công lưu `accessToken` mới và thử lại đúng một lần với token đó; thử lại vẫn 401 thì lỗi `ApiError("API error: 401", 401)` như mọi lỗi khác.
 - **Hết phiên**: refresh không thể (không có refresh token, `!res.ok`, lỗi mạng) → `clearTokens()` + phát `window` event `auth:session-expired` + ném `ApiError("", 401)`. `!res.ok` hay lỗi mạng khi refresh còn xóa token ngay trong lúc refresh.
@@ -101,6 +102,7 @@ AuthProvider ──► getAccessToken / saveTokens / clearTokens      session.ts
 | **Facade**: ba client (`authApi`, `apiFetch`, `apiFetchStandalone`) giữ API quen thuộc, che `session.ts` | Các chỗ gọi hiện có (rải ở khoảng 20 file) không phải đổi | Bắt mọi nơi gọi `requestWithSession` trực tiếp: lộ chi tiết, đổi hàng loạt file |
 | **Higher-order function / Strategy**: `requestWithSession(send)` nhận *cách gửi* từ client, chỉ lo vòng phiên | Phần khác nhau giữa các client (body, header, parse) tách khỏi phần giống nhau (401 → refresh → thử lại) mà không cần kế thừa | Class `HttpClient` với cấu hình: nặng cho 3 caller, thêm một lớp khái niệm |
 | **Singleton ở mức module** cho promise refresh | Một trình duyệt = một phiên; dedupe phải dùng chung giữa mọi client | `useRef` theo instance (đang có, sai phạm vi) |
+| **Đăng xuất: xóa phiên local trước, báo BE sau (không chờ)** | Người dùng thấy đăng xuất tức thì, kể cả khi mạng chậm; BE chỉ cần biết để thu hồi token, nên lỗi ở bước này không được chặn đăng xuất; `keepalive` giữ request sống khi trang chuyển đi ngay (`router.replace("/login")`) | Chờ BE rồi mới đăng xuất (kẹt khi mất mạng), dùng `requestWithSession` (đọc token từ `localStorage` sau khi đã xóa, và 401 phát `auth:session-expired`) |
 | **Observer** (`window` event `auth:session-expired`) giữ nguyên | `AuthProvider` (React) và `session.ts` (không React) không biết nhau | Truyền callback/context vào `session.ts`: kéo React vào lớp thấp |
 | **Test double ở biên** (MSW cho API, bản giả cho router và popup Google) thay vì mock từng module nội bộ | Component chạy qua `AuthProvider`, guard và provider thật; test phát hiện lỗi nối dây giữa chúng | Mock `useAuth` ở từng test (nhanh, nhưng không kiểm tra provider thật) |
 | **Fixture danh tính** (`IDENTITIES`: khách, user, admin đủ quyền, admin thiếu quyền) | Ma trận test dùng đúng bốn người dùng ở mọi file | Mỗi test tự dựng user |
@@ -146,11 +148,13 @@ Test đặc tả hành vi **chạy xanh trên code cũ trước khi refactor** v
 | SES-7 | `authApi` ghi thành công tới `/api/admin/` phát `notifyAdminMutation`; GET, đường dẫn khác, lỗi thì không | đúng | admin đủ quyền | integration | `tests/platform/auth/auth-api.test.ts` |
 | SES-8 | Lỗi BE → `ApiError(message, status, errorCode)`; thiếu `message` thì rỗng | lỗi | — | integration | `tests/platform/auth/auth-api.test.ts` |
 | SES-9 | Hàm token: đọc/ghi/xóa, `window` vắng thì `null` | đúng | — | unit | `tests/platform/auth/session.test.ts` |
+| SES-10 | Thu hồi phiên ở BE: gọi logout bằng Bearer access; access hết hạn thì làm mới bằng refresh đã giữ rồi gọi lại một lần; không đụng `localStorage` | đúng | user | integration | `tests/platform/auth/session.test.ts` |
+| SES-10E | Thu hồi phiên: không token, mất mạng, BE từ chối logout hoặc refresh → không ném lỗi, không phát event hết phiên | lỗi | user | integration | `tests/platform/auth/session.test.ts` |
 | ID-1 | `AuthProvider` khôi phục phiên: `/me` ok → có `user`; không có token → khách | đúng | user | component | `tests/platform/auth/auth-context.test.tsx` |
 | ID-2 | `/me` lỗi → refresh ok → có `user`; refresh lỗi → xóa token, thành khách | lỗi | user | component | `tests/platform/auth/auth-context.test.tsx` |
 | ID-3 | `login` lưu token + email gợi ý, đặt `user` | đúng | khách | component | `tests/platform/auth/auth-context.test.tsx` |
 | ID-3E | `login` lỗi từ BE → `ApiError`, vẫn là khách | lỗi | khách | component | `tests/platform/auth/auth-context.test.tsx` |
-| ID-4 | `logout` xóa token và `user`, giữ email gợi ý | đúng | user | component | `tests/platform/auth/auth-context.test.tsx` |
+| ID-4 | `logout` xóa token và `user` ngay, giữ email gợi ý, và báo BE thu hồi bằng token vừa có; bấm hai lần liền chỉ báo BE một lần (lần hai không còn token); không báo BE khi không có token | đúng | user | component | `tests/platform/auth/auth-context.test.tsx` |
 | ID-5 | Event hết phiên → `user = null` | lỗi | user | component | `tests/platform/auth/auth-context.test.tsx` |
 | ID-6 | Trang cuối cùng: ghi đường dẫn + query; bỏ `/login`, `/unauthorized`; chặn giá trị không phải đường dẫn trong app | đúng | — | component | `tests/platform/auth/auth-context.test.tsx` |
 | PERM-1 | Khách không có quyền, vai trò hay truy cập admin nào; điều kiện rỗng thì thỏa | đúng | khách | unit | `tests/platform/auth/permissions.test.ts` |
@@ -215,3 +219,4 @@ Ghi chú sửa lỗi tài liệu: bản đầu của spec và comment trong `ses
 - 2026-10-21 · Rút gọn comment của `apiFetchStandalone`; doc ghi thêm rằng nó luôn gửi JSON và bỏ qua `public`, `raw`, `FormData`. Không đổi hành vi. no-test: chỉ sửa comment.
 - 2026-10-22 · Lỗi BE không có `message` cho `ApiError` có `message` rỗng (trước đó là `API error: <status>`), theo `toApiError` của data-layer.
 - 2026-10-22 · `apiFetchStandalone` (thunk giỏ hàng và yêu thích) dùng `requestWithSession`: access token hết hạn mà refresh token còn hạn thì tự làm mới và thử lại thay vì thất bại im lặng (giỏ và yêu thích không đồng bộ được); refresh thất bại thì phiên hết hạn như ở `authApi` và `apiFetch`. Quyết định của chủ dự án (giao cho tôi chọn). Test SES-6 đổi theo.
+- 2026-12-18 · Đăng xuất gọi `POST /api/auth/logout` của BE (spec BE auth/0004, tokenVersion): thêm `revokeSessionOnServer` ở `session.ts`, `logout()` của `AuthProvider` dùng nó sau khi đã xóa phiên local; thêm SES-10, SES-10E, mở rộng ID-4.

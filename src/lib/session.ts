@@ -105,3 +105,26 @@ export async function requestWithSession(
   }
   return send(token);
 }
+
+/* ── Sign-out ── */
+
+/** Asks the BE to revoke the user's tokens (every device). Takes the tokens as arguments because the caller has
+ *  already cleared storage; any failure is swallowed, the local sign-out is done either way. */
+export async function revokeSessionOnServer(access: string | null, refresh: string | null): Promise<void> {
+  const logout = (token: string) => fetch(`${API_URL}/api/auth/logout`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, keepalive: true });
+  try {
+    const first = access ? await logout(access) : null;
+    if ((first && first.status !== 401) || !refresh) return;
+    const renewed = await fetch(`${API_URL}/api/auth/refresh`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refreshToken: refresh }),
+      keepalive: true,
+    });
+    if (!renewed.ok) return;
+    const { accessToken } = await renewed.json();
+    if (accessToken) await logout(accessToken);
+  } catch {
+    /* offline or refused: nothing more to do */
+  }
+}

@@ -1,6 +1,6 @@
 # Auth (đăng nhập, phiên, phân quyền)
 
-> **Nhóm:** Platform · **Cập nhật:** 2026-10-22
+> **Nhóm:** Platform · **Cập nhật:** 2026-12-18
 > **Code:** `src/contexts/auth-context.tsx` · `src/lib/auth-api.ts` · `src/lib/session.ts` · `src/lib/admin-events.ts` · `src/lib/permissions.ts` · `src/hooks/use-api-auth.ts` · `src/hooks/use-auth-action.ts` · `src/app/[locale]/(auth)/login/` · `src/app/[locale]/unauthorized/` · các component `RoleGuard`, `SignOutButton`, `LoginPromptModal`, `UnauthenticatedState`, `SystemPasswordPrompt`, `AdminPasswordGate` trong `src/app/[locale]/_components/`
 
 ## 1. Tóm tắt module
@@ -49,7 +49,7 @@ Backend là nguồn sự thật của phiên và quyền. FE chỉ giữ token, 
 - Khóa `localStorage`: `clothes_shop_access_token`, `clothes_shop_refresh_token` (hai khóa này do `src/lib/session.ts` sở hữu, mọi nơi khác đi qua các hàm của nó), `clothes_shop_last_google_email` (chỉ là gợi ý cho popup Google, xem 4.1) và `clothes_shop_last_page`.
 - **Trang cuối cùng:** `LastPageTracker` (render bên trong `AuthProvider`, không ảnh hưởng consumer của `useAuth()`) ghi `pathname + window.location.search` (không có tiền tố ngôn ngữ, lấy từ `usePathname` của `@/src/i18n/navigation`) vào `clothes_shop_last_page` mỗi khi `pathname` đổi; thay đổi chỉ ở query không được ghi lại. `/login` và `/unauthorized` (cùng đường dẫn con) không bao giờ được ghi; `readLastPage()` chỉ trả đường dẫn bắt đầu bằng một dấu `/` (không phải `//`) và không thuộc hai trang đó. Khóa này không bị xóa khi `logout()`, khi phiên hết hạn hay sau khi đăng nhập, nên dù đăng xuất tay (kể cả `handleLogout` của admin → `/login`), hết phiên hay bấm link "Đăng nhập", đăng nhập lại ở `/login` sẽ quay về đúng trang đó. Chưa có trang nào được ghi (hoặc storage bị chặn) thì về `/`.
 - Khi mount, `AuthProvider`: nếu có access token → `GET /api/auth/me` (`data.user`). Thất bại → thử `POST /api/auth/refresh` với refresh token (nhận `accessToken` + `user`). Vẫn thất bại → xóa cả hai token. Trong lúc đó `isLoading = true`.
-- `logout()` chỉ xóa token + `user` phía FE (không gọi BE; không xóa email gần nhất). Admin layout gọi `logout()` rồi `router.replace("/login")`.
+- `logout()` lấy access và refresh token, xóa token + `user` ngay (không xóa email gần nhất), rồi gọi `revokeSessionOnServer(access, refresh)` không chờ kết quả. Admin layout gọi `logout()` rồi `router.replace("/login")`.
 - Refresh thất bại giữa phiên (ở `authApi` hoặc `useApiAuth`, tức trong `requestWithSession`, kể cả khi không còn refresh token): `expireSession()` xóa token và phát `window` event `auth:session-expired` (`SESSION_EXPIRED_EVENT`); `AuthProvider` lắng nghe và `setUser(null)`, nên UI quay về trạng thái chưa đăng nhập. `apiFetchStandalone` không refresh nên không phát event này.
 - Token do BE cấp có claim `type` (access/refresh). FE gửi access token ở header `Authorization` và chỉ gửi refresh token tới `/api/auth/refresh`; dùng lẫn loại sẽ nhận 401. Token cũ (không có `type`) bị từ chối cả hai loại, nên phiên cũ rơi vào nhánh refresh thất bại → xóa token → chưa đăng nhập.
 - `AuthUser`: `id, email, name, image, provider, providerId, role, status, permissions?: string[], createdAt, updatedAt`.
@@ -63,6 +63,7 @@ Backend là nguồn sự thật của phiên và quyền. FE chỉ giữ token, 
 | `getAccessToken`, `getRefreshToken`, `saveAccessToken`, `saveTokens`, `clearTokens` | Đọc/ghi/xóa hai token trong `localStorage`; đọc trả `null` khi không có `window` (server) |
 | `refreshAccessToken()` | `POST /api/auth/refresh` body `{ refreshToken }`. Không có refresh token → `null` (không xóa gì). BE từ chối (`!res.ok`) hoặc lỗi mạng → xóa cả hai token, trả `null`. Thành công → lưu access token mới, trả token đó. Các lần gọi chồng nhau dùng chung một request (promise ở mức module), cho mọi client và mọi instance hook. BE chỉ trả access token mới và không xoay vòng refresh token (access sống 1 ngày, refresh 30 ngày), nên lần refresh thừa không đăng xuất ai; dùng chung chỉ để bớt request |
 | `requestWithSession(send, { authenticated })` | Gọi `send(token)` với access token đang lưu. Gặp 401 và `authenticated` (mặc định `true`) → refresh một lần rồi gọi lại `send` đúng một lần với token mới; không refresh được → `expireSession()` rồi ném `ApiError("", 401)`. `authenticated: false` thì `send(null)` và không bao giờ refresh. Phản hồi khác trả nguyên cho client tự đọc |
+| `revokeSessionOnServer(access, refresh)` | `POST /api/auth/logout` bằng `Bearer <access>` (BE thu hồi mọi token của user, mọi thiết bị; trả 200 `{ success: true }`), `keepalive: true` để sống sót khi trang chuyển đi. Gặp 401 và có refresh token → `POST /api/auth/refresh` với refresh token đã giữ rồi gọi lại đúng một lần. Không đọc hay ghi `localStorage`, không phát `auth:session-expired`; mọi lỗi (mất mạng, BE từ chối, không có token) bị nuốt |
 | `expireSession()`, `SESSION_EXPIRED_EVENT` | Xóa token và phát event `auth:session-expired` trên `window` |
 
 | Client | Dùng ở | Refresh 401 | Ghi chú |

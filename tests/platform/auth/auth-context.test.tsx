@@ -145,12 +145,22 @@ describe("ID-3 login", () => {
 });
 
 describe("ID-4 logout", () => {
-  it("drops the tokens and the user but keeps the account hint", async () => {
+  const signedIn = async (logout: Parameters<typeof server.use>[0]) => {
     seedSession({ access: "tok", refresh: "r1" });
     localStorage.setItem("clothes_shop_last_google_email", "mai@example.com");
-    server.use(http.get(`${API}/api/auth/me`, () => HttpResponse.json({ user: USER })));
+    server.use(http.get(`${API}/api/auth/me`, () => HttpResponse.json({ user: USER })), logout);
     mount();
     await waitFor(() => expect(screen.getByTestId("user")).toHaveTextContent("mai@example.com"));
+  };
+
+  it("drops the tokens and the user but keeps the account hint, and tells the BE with the token it had", async () => {
+    const sent: (string | null)[] = [];
+    await signedIn(
+      http.post(`${API}/api/auth/logout`, ({ request }) => {
+        sent.push(request.headers.get("authorization"));
+        return HttpResponse.json({ success: true });
+      })
+    );
 
     act(() => auth.logout());
 
@@ -158,6 +168,43 @@ describe("ID-4 logout", () => {
     expect(localStorage.getItem(ACCESS_KEY)).toBeNull();
     expect(localStorage.getItem(REFRESH_KEY)).toBeNull();
     expect(readLastGoogleEmail()).toBe("mai@example.com");
+    await waitFor(() => expect(sent).toEqual(["Bearer tok"]));
+  });
+
+  it("asks the BE once when the button is pressed twice in a row", async () => {
+    let asked = 0;
+    await signedIn(
+      http.post(`${API}/api/auth/logout`, () => {
+        asked += 1;
+        return HttpResponse.json({ success: true });
+      })
+    );
+
+    act(() => {
+      auth.logout();
+      auth.logout();
+    });
+
+    await waitFor(() => expect(asked).toBe(1));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(asked).toBe(1);
+    expect(screen.getByTestId("user")).toHaveTextContent("none");
+  });
+
+  it("signs out at once even when the BE cannot be reached", async () => {
+    let asked = 0;
+    await signedIn(
+      http.post(`${API}/api/auth/logout`, () => {
+        asked += 1;
+        return HttpResponse.error();
+      })
+    );
+
+    act(() => auth.logout());
+
+    expect(screen.getByTestId("user")).toHaveTextContent("none");
+    expect(localStorage.getItem(ACCESS_KEY)).toBeNull();
+    await waitFor(() => expect(asked).toBe(1));
   });
 });
 

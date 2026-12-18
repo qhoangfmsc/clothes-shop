@@ -7,6 +7,7 @@ import {
   clearTokens,
   getAccessToken,
   getRefreshToken,
+  revokeSessionOnServer,
   saveAccessToken,
   saveTokens,
 } from "@/src/lib/session";
@@ -160,10 +161,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(data.user);
   }, []);
 
-  /** Logout — clear tokens and user */
+  /** Logout — clear tokens and user at once, then tell the BE to revoke them */
   const logout = useCallback(() => {
+    const access = getAccessToken();
+    const refresh = getRefreshToken();
     clearTokens();
     setUser(null);
+    void revokeSessionOnServer(access, refresh);
   }, []);
 
   /** Manual refresh */
