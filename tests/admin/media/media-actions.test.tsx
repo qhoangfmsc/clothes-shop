@@ -171,10 +171,11 @@ describe("AMD-4 dragging pictures onto the page", () => {
   });
 
   it("starts the hint from nothing again after a drop", async () => {
-    await ready();
+    const { calls } = await ready();
     fireEvent.dragEnter(dropZone(), files([]));
     fireEvent.dragEnter(dropZone(), files([]));
     fireEvent.drop(dropZone(), files([png()]));
+    await waitFor(() => expect(calls.uploads).toHaveLength(1));
 
     fireEvent.dragEnter(dropZone(), files([]));
     fireEvent.dragLeave(dropZone(), files([]));

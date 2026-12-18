@@ -197,11 +197,12 @@ describe("COL-12 the heart on a card", () => {
   });
 
   it("does not follow the card's link when pressed", async () => {
-    await detail(items(1), { as: "user" });
+    const { calls } = await detail(items(1), { as: "user" });
 
     const notPrevented = fireEvent.click(heartOf(cards()[0]));
 
     expect(notPrevented).toBe(false);
+    await waitFor(() => expect(calls.wishlistAdds).toEqual(["p1"]));
   });
 
   it("takes the heart back when the BE refuses the save", async () => {

@@ -1,3 +1,6 @@
+import { expect } from "vitest";
+import { screen, waitFor } from "@testing-library/react";
+import { msg } from "@/tests/_support/messages";
 import AdminLayoutClient from "@/src/app/[locale]/(admin)/AdminLayoutClient";
 import { countsApi, unlockSystem, type CountsAnswer } from "@/tests/_support/admin";
 export { countsApi };
@@ -30,5 +33,12 @@ export async function renderShell(options: ShellOptions = {}) {
     </AdminLayoutClient>,
     { as, locale, waitForAuth }
   );
+  if (unlocked && waitForAuth !== false) {
+    /* The layout settles on the page or on a denial; ending a test before that leaks its counts request into the next test */
+    const shown = () => screen.queryByText("page content");
+    const denied = ["admin.shell.denied.route.title", "admin.shell.denied.adminRequired.title"].map((key) => msg(key, locale ?? "vi"));
+    await waitFor(() => expect(shown() ?? denied.map((title) => screen.queryByText(title)).find(Boolean)).toBeTruthy());
+    if (shown()) await waitFor(() => expect(calls.counts).toBeGreaterThan(0));
+  }
   return { calls, ...view };
 }
