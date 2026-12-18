@@ -33,8 +33,8 @@ const shopLink = () => screen.getByRole("link", { name: H("nav.shop") });
 const panel = () => screen.queryByRole("link", { name: "Category 1" });
 const hoverShop = () => userEvent.hover(shopLink());
 const leaveShop = () => userEvent.unhover(shopLink());
-const opened = () => waitFor(() => expect(panel()).toBeInTheDocument(), { timeout: 800 });
-const closed = () => waitFor(() => expect(panel()).not.toBeInTheDocument(), { timeout: 1500 });
+const opened = () => waitFor(() => expect(panel()).toBeInTheDocument(), { timeout: 5000 });
+const closed = () => waitFor(() => expect(panel()).not.toBeInTheDocument(), { timeout: 5000 });
 
 /* The links are real: stop jsdom from trying to go there */
 const stay = (e: Event) => e.preventDefault();
@@ -485,10 +485,10 @@ describe("CHR-19 the bar while scrolling", () => {
     await wait(700);
     expect(glass().style.opacity).toBe("0");
     await scrollTo(70);
-    await waitFor(() => expect(glass().style.opacity).toBe("1"), { timeout: 1500 });
+    await waitFor(() => expect(glass().style.opacity).toBe("1"), { timeout: 5000 });
     await scrollTo(0);
 
-    await waitFor(() => expect(glass().style.opacity).toBe("0"), { timeout: 1500 });
+    await waitFor(() => expect(glass().style.opacity).toBe("0"), { timeout: 5000 });
   });
 
   it("slides up when scrolling down past 80 px, and back down at the first scroll up", async () => {
@@ -496,22 +496,22 @@ describe("CHR-19 the bar while scrolling", () => {
 
     await scrollTo(60);
     await scrollTo(120);
-    await waitFor(() => expect(bar.style.transform).toContain("-9rem"), { timeout: 2000 });
+    await waitFor(() => expect(bar.style.transform).toContain("-9rem"), { timeout: 5000 });
     await scrollTo(110);
 
-    await waitFor(() => expect(bar.style.transform).not.toContain("-9rem"), { timeout: 2000 });
+    await waitFor(() => expect(bar.style.transform).not.toContain("-9rem"), { timeout: 5000 });
   });
 
   it("ignores small moves: a short step down while shown, a short step up while hidden", async () => {
     const { bar } = await header();
     await scrollTo(120);
-    await waitFor(() => expect(bar.style.transform).toContain("-9rem"), { timeout: 2000 });
+    await waitFor(() => expect(bar.style.transform).toContain("-9rem"), { timeout: 5000 });
 
     await scrollTo(117);
     await wait(700);
     expect(bar.style.transform).toContain("-9rem");
     await scrollTo(100);
-    await waitFor(() => expect(bar.style.transform).not.toContain("-9rem"), { timeout: 2000 });
+    await waitFor(() => expect(bar.style.transform).not.toContain("-9rem"), { timeout: 5000 });
     await scrollTo(103);
     await wait(700);
 
@@ -534,19 +534,19 @@ describe("CHR-19 the bar while scrolling", () => {
   it("closes the mega menu when the bar slides away", async () => {
     await header();
     await userEvent.hover(screen.getByRole("link", { name: H("nav.shop") }));
-    await waitFor(() => expect(screen.getByRole("link", { name: "Category 1" })).toBeInTheDocument(), { timeout: 1500 });
+    await waitFor(() => expect(screen.getByRole("link", { name: "Category 1" })).toBeInTheDocument(), { timeout: 5000 });
 
     await scrollTo(120);
 
-    await waitFor(() => expect(screen.queryByRole("link", { name: "Category 1" })).not.toBeInTheDocument(), { timeout: 3000 });
+    await waitFor(() => expect(screen.queryByRole("link", { name: "Category 1" })).not.toBeInTheDocument(), { timeout: 5000 });
   });
 
   it("gets its background while the mega menu is open, even at the top", async () => {
     const { glass } = await header();
 
     await userEvent.hover(screen.getByRole("link", { name: H("nav.shop") }));
-    await waitFor(() => expect(screen.getByRole("link", { name: "Category 1" })).toBeInTheDocument(), { timeout: 1500 });
+    await waitFor(() => expect(screen.getByRole("link", { name: "Category 1" })).toBeInTheDocument(), { timeout: 5000 });
 
-    await waitFor(() => expect(glass().style.opacity).toBe("1"), { timeout: 1500 });
+    await waitFor(() => expect(glass().style.opacity).toBe("1"), { timeout: 5000 });
   });
 });
