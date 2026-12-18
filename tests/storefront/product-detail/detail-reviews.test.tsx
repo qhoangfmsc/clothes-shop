@@ -187,6 +187,9 @@ describe("PD-19 opening the list", () => {
       window.location.hash = "#other";
       window.dispatchEvent(new HashChangeEvent("hashchange"));
     });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
     expect(calls.reviews).toEqual([]);
     act(() => {
       window.location.hash = "#reviews";
