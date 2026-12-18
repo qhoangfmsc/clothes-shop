@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import gsap from "gsap";
+import { describe, expect, it, vi } from "vitest";
 import BreadcrumbNav from "@/src/app/[locale]/(public)/shop/_components/BreadcrumbNav";
 import CategoryGrid from "@/src/app/[locale]/(public)/shop/_components/CategoryGrid";
 import ShopHero from "@/src/app/[locale]/(public)/shop/_components/ShopHero";
@@ -77,6 +78,7 @@ describe("SHP-16 the category cards", () => {
   });
 
   it("hides the cards until they scroll into view (the reveal), and no card is lost", async () => {
+    vi.spyOn(gsap, "to").mockReturnValue({} as gsap.core.Tween);
     const { container } = await renderShop(<CategoryGrid categories={categories(3)} />);
 
     const cards = container.querySelectorAll("[data-category-card]");
