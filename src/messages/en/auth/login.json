@@ -17,5 +17,19 @@
   "consent": {
     "label": "I have read and agree to the <terms>Terms of Service</terms> and <privacy>Privacy Policy</privacy>.",
     "hint": "Tick the box above to continue with Google."
+  },
+  "app": {
+    "meta": {
+      "title": "App sign in",
+      "description": "Sign in to the DOOVAN Admin app on your computer."
+    },
+    "badge": "ADMIN",
+    "handing": "Returning to the app...",
+    "failed": "Couldn't return to the app. Sign out and sign in again.",
+    "invalid": {
+      "title": "Invalid link",
+      "message": "Please start again from the app."
+    },
+    "denied": "This account has no admin access. Choose another account."
   }
 }

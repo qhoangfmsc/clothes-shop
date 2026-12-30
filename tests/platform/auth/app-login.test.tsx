@@ -1,0 +1,244 @@
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import AppLoginContent from "@/src/app/[locale]/(auth)/app-login/AppLoginContent";
+import { API, REFRESH_KEY } from "@/tests/_support/api";
+import { google } from "@/tests/_support/google";
+import { IDENTITIES, type IdentityName } from "@/tests/_support/identities";
+import { msg } from "@/tests/_support/messages";
+import { navigation } from "@/tests/_support/navigation";
+import { server } from "@/tests/_support/msw-server";
+import { renderApp } from "@/tests/_support/render";
+
+/* /app-login: the page the admin desktop app opens in the browser (specs/platform/auth.md, flows APP-3 … APP-10).
+   It always goes through Google's account chooser, then hands the new refresh token to http://127.0.0.1:<port>/callback;
+   here that move is recorded, not performed. */
+
+const STATE = "k3J9x_Q-2mN8vB4tYw7ZpA";
+const CALLBACK = (token: string) => `http://127.0.0.1:53682/callback#refreshToken=${token}&state=${STATE}`;
+
+const open = (search = `port=53682&state=${STATE}`) => {
+  navigation.searchParams = new URLSearchParams(search);
+};
+
+/** `window.location` whose `replace`/`assign` only record where they were told to go (jsdom cannot leave the page) */
+function recordLocation() {
+  const original = window.location;
+  const calls = { replace: [] as string[], assign: [] as string[] };
+  const copy: Record<string, unknown> = {
+    replace: (url: string) => void calls.replace.push(url),
+    assign: (url: string) => void calls.assign.push(url),
+    reload: () => {},
+    toString: () => original.href,
+  };
+  for (const key of ["origin", "protocol", "host", "hostname", "port", "pathname", "search", "hash"] as const) copy[key] = original[key];
+  Object.defineProperty(copy, "href", { get: () => original.href, set: (url: string) => void calls.assign.push(url), enumerable: true });
+  Object.defineProperty(window, "location", { configurable: true, value: copy });
+  return { calls, restore: () => Object.defineProperty(window, "location", { configurable: true, value: original }) };
+}
+
+let where: ReturnType<typeof recordLocation>;
+beforeEach(() => {
+  where = recordLocation();
+});
+afterEach(() => where.restore());
+
+const googleButton = () => screen.queryByRole("button", { name: msg("auth.login.google.continue") });
+const signedInAs = (who: IdentityName, refreshToken = "r1") => () => HttpResponse.json({ accessToken: "a1", refreshToken, user: IDENTITIES[who] });
+/** Presses the Google button and plays the popup: Google returns a code and the API answers with `reply` */
+const signInWithGoogle = async (reply: () => Response) => {
+  server.use(http.post(`${API}/api/auth/google`, reply));
+  await userEvent.click(googleButton()!);
+  await google.succeed("code-1");
+};
+
+describe("APP-3 a guest (khách) opens the page", () => {
+  it("shows the mark, the admin badge, the title and a Google button that is ready, and nothing else", async () => {
+    open();
+    await renderApp(<AppLoginContent />);
+
+    expect(screen.getByRole("heading", { level: 1, name: /ADMIN/ })).toBeInTheDocument();
+    expect(screen.getByText(msg("auth.login.app.badge"))).toBeInTheDocument();
+    expect(screen.queryByText("Đăng nhập", { exact: true })).toBeNull(); // no separate "Sign in" title
+    expect(googleButton()).toBeEnabled();
+    expect(screen.queryByRole("checkbox")).toBeNull(); // no terms tick for staff
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+    expect(where.calls.replace).toEqual([]);
+  });
+});
+
+describe("APP-3S the browser already has a web session, for a user", () => {
+  it("still offers only Google: it neither reuses that session, nor names its owner, nor leaves", async () => {
+    open();
+    await renderApp(<AppLoginContent />, { as: "user" });
+
+    expect(googleButton()).toBeEnabled();
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+    expect(document.body.textContent).not.toContain(IDENTITIES.user!.email);
+    expect(where.calls.replace).toEqual([]);
+    expect(where.calls.assign).toEqual([]);
+  });
+
+  it("makes Google show the account chooser, even though an account was used before", async () => {
+    localStorage.setItem("clothes_shop_last_google_email", IDENTITIES.user!.email);
+    open();
+    await renderApp(<AppLoginContent />, { as: "user" });
+
+    expect(google.options?.select_account).toBe(true);
+    expect(google.options?.hint).toBeUndefined();
+  });
+
+  it("hands over the account chosen in Google, not the one already signed in on the web", async () => {
+    open();
+    await renderApp(<AppLoginContent />, { as: "user" }); // the web session holds "test-refresh"
+
+    await signInWithGoogle(signedInAs("adminFull", "r-chosen"));
+
+    await waitFor(() => expect(where.calls.replace).toEqual([CALLBACK("r-chosen")]));
+  });
+});
+
+describe("APP-4 an admin (admin đủ quyền) signs in on the page", () => {
+  it("goes to the callback once, with the refresh token the API just issued and the state, using replace", async () => {
+    open();
+    await renderApp(<AppLoginContent />);
+
+    await signInWithGoogle(signedInAs("adminFull", "r-fresh"));
+
+    await waitFor(() => expect(where.calls.replace).toEqual([CALLBACK("r-fresh")]));
+    expect(where.calls.assign).toEqual([]);
+    expect(navigation.router.push).not.toHaveBeenCalled(); // no "back to the last page"
+    expect(screen.getByText(msg("auth.login.app.handing"))).toBeInTheDocument();
+  });
+});
+
+describe("APP-4L a limited admin (admin thiếu quyền) signs in on the page", () => {
+  it("goes to the callback too: one permission is enough to use the app", async () => {
+    open();
+    await renderApp(<AppLoginContent />);
+
+    await signInWithGoogle(signedInAs("adminLimited", "r-staff"));
+
+    await waitFor(() => expect(where.calls.replace).toEqual([CALLBACK("r-staff")]));
+  });
+});
+
+describe("APP-5 an account without admin rights (user) signs in on the page", () => {
+  it("is told so, nothing is handed over, and Google stays available to pick another account", async () => {
+    open();
+    await renderApp(<AppLoginContent />);
+
+    await signInWithGoogle(signedInAs("user", "r-customer"));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(msg("auth.login.app.denied"));
+    expect(where.calls.replace).toEqual([]);
+    expect(where.calls.assign).toEqual([]);
+    expect(googleButton()).toBeEnabled();
+  });
+
+  it("goes through once a better account is chosen", async () => {
+    open();
+    await renderApp(<AppLoginContent />);
+    await signInWithGoogle(signedInAs("user"));
+    await screen.findByRole("alert");
+
+    await signInWithGoogle(signedInAs("adminFull", "r-admin"));
+
+    await waitFor(() => expect(where.calls.replace).toEqual([CALLBACK("r-admin")]));
+  });
+});
+
+describe("APP-6 a wrong port or state", () => {
+  const BAD = [
+    ["no parameters", ""],
+    ["a port with letters", `port=80a&state=${STATE}`],
+    ["a port below 1024", `port=80&state=${STATE}`],
+    ["a port above 65535", `port=70000&state=${STATE}`],
+    ["a missing state", "port=53682"],
+    ["a short state", "port=53682&state=abc"],
+    ["a state that would add a pair to the fragment", `port=53682&state=${"a".repeat(20)}%26refreshToken%3Devil`],
+    ["a port given twice", `port=53682&port=53683&state=${STATE}`],
+  ] as const;
+
+  it.each(BAD)("shows an error and offers nothing to a guest (khách): %s", async (_name, search) => {
+    open(search);
+    await renderApp(<AppLoginContent />);
+
+    expect(screen.getByRole("heading", { name: msg("auth.login.app.invalid.title") })).toBeInTheDocument();
+    expect(screen.getByText(msg("auth.login.app.invalid.message"))).toBeInTheDocument();
+    expect(screen.queryAllByRole("button")).toHaveLength(0);
+    expect(where.calls.replace).toEqual([]);
+  });
+
+  it.each(BAD)("offers nothing when the browser already has a web session either (user): %s", async (_name, search) => {
+    open(search);
+    await renderApp(<AppLoginContent />, { as: "user" });
+
+    expect(screen.getByRole("heading", { name: msg("auth.login.app.invalid.title") })).toBeInTheDocument();
+    expect(screen.queryAllByRole("button")).toHaveLength(0);
+    expect(where.calls.replace).toEqual([]);
+    expect(where.calls.assign).toEqual([]);
+  });
+});
+
+describe("APP-7 Google sign-in refused by the API, for a guest (khách)", () => {
+  it("does not leave, and says why", async () => {
+    open();
+    await renderApp(<AppLoginContent />);
+
+    await signInWithGoogle(() => HttpResponse.json({ message: "Mã Google không hợp lệ", errorCode: 99999 }, { status: 400 }));
+
+    expect(await screen.findByText("Mã Google không hợp lệ")).toBeInTheDocument();
+    expect(where.calls.replace).toEqual([]);
+  });
+});
+
+describe("APP-8 the API issues a session without a refresh token, for an admin (admin đủ quyền)", () => {
+  it("says so and does not go anywhere", async () => {
+    open();
+    await renderApp(<AppLoginContent />);
+
+    await signInWithGoogle(signedInAs("adminFull", ""));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(msg("auth.login.app.failed"));
+    expect(where.calls.replace).toEqual([]);
+    expect(localStorage.getItem(REFRESH_KEY)).toBeFalsy();
+  });
+});
+
+describe("APP-9 nothing is logged, for an admin (admin đủ quyền)", () => {
+  const SECRET = "REFRESH-SECRET-9f2c";
+
+  it("neither writes the refresh token to the console nor leaves it on the page", async () => {
+    const spies = (["log", "info", "warn", "error", "debug", "trace"] as const).map((method) => vi.spyOn(console, method).mockImplementation(() => {}));
+    open();
+    await renderApp(<AppLoginContent />);
+
+    await signInWithGoogle(signedInAs("adminFull", SECRET));
+    await waitFor(() => expect(where.calls.replace).toHaveLength(1));
+
+    const logged = spies.flatMap((spy) => spy.mock.calls).flat().map(String).join("\n");
+    expect(logged).not.toContain(SECRET);
+    expect(document.body.innerHTML).not.toContain(SECRET);
+  });
+});
+
+describe("APP-10 in English", () => {
+  it("speaks English when the site is in English", async () => {
+    open();
+    await renderApp(<AppLoginContent />, { locale: "en" });
+
+    expect(screen.getByRole("heading", { level: 1, name: /ADMIN/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: msg("auth.login.google.continue", "en") })).toBeEnabled();
+  });
+
+  it("tells an account without admin rights in English", async () => {
+    open();
+    await renderApp(<AppLoginContent />, { locale: "en" });
+
+    await signInWithGoogle(signedInAs("user"));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(msg("auth.login.app.denied", "en"));
+  });
+});

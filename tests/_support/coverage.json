@@ -6,6 +6,7 @@
     "src/store/**",
     "src/app/[locale]/_components/{RoleGuard,AdminPasswordGate,SystemPasswordPrompt,LoginPromptModal,SignOutButton,UnauthenticatedState,MoneyText,VndInput}.tsx",
     "src/app/[locale]/\\(auth\\)/login/**",
+    "src/app/[locale]/\\(auth\\)/app-login/**",
     "src/app/[locale]/unauthorized/**",
     "src/app/media/**",
     "src/types/enums.ts",
@@ -1438,6 +1439,16 @@
       "functions": 90
     },
     "src/app/[locale]/unauthorized/page.tsx": {
+      "lines": 95,
+      "branches": 85,
+      "functions": 90
+    },
+    "src/app/[locale]/\\(auth)/app-login/_common/callback.ts": {
+      "lines": 100,
+      "branches": 100,
+      "functions": 100
+    },
+    "src/app/[locale]/\\(auth)/app-login/AppLoginContent.tsx": {
       "lines": 95,
       "branches": 85,
       "functions": 90

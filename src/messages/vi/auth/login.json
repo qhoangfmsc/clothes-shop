@@ -17,5 +17,19 @@
   "consent": {
     "label": "Tôi đã đọc và đồng ý với <terms>Điều khoản sử dụng</terms> và <privacy>Chính sách bảo mật</privacy>.",
     "hint": "Hãy đánh dấu ô phía trên để tiếp tục với Google."
+  },
+  "app": {
+    "meta": {
+      "title": "Đăng nhập ứng dụng",
+      "description": "Đăng nhập ứng dụng DOOVAN Admin trên máy tính của bạn."
+    },
+    "badge": "ADMIN",
+    "handing": "Đang quay về ứng dụng...",
+    "failed": "Không thể quay về ứng dụng. Hãy đăng xuất rồi đăng nhập lại.",
+    "invalid": {
+      "title": "Liên kết không hợp lệ",
+      "message": "Hãy mở lại từ ứng dụng."
+    },
+    "denied": "Tài khoản này không có quyền quản trị. Hãy chọn tài khoản khác."
   }
 }

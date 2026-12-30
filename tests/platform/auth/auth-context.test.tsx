@@ -126,8 +126,12 @@ describe("ID-3 login", () => {
     mount();
     await ready();
 
-    await act(() => auth.login("google-code"));
+    let returned: unknown;
+    await act(async () => {
+      returned = await auth.login("google-code");
+    });
 
+    expect(returned).toEqual(USER); // the caller learns who just signed in without waiting for a re-render
     expect(screen.getByTestId("user")).toHaveTextContent("mai@example.com");
     expect(localStorage.getItem(ACCESS_KEY)).toBe("a1");
     expect(localStorage.getItem(REFRESH_KEY)).toBe("r1");
@@ -233,7 +237,7 @@ describe("ID-6 last page", () => {
     expect(readLastPage()).toBe("/shop/dresses?sort=-price");
   });
 
-  it.each(["/login", "/unauthorized", "/login/extra"])("never records %s", async (path) => {
+  it.each(["/login", "/unauthorized", "/login/extra", "/app-login", "/app-login/extra"])("never records %s", async (path) => {
     navigation.pathname = path;
     mount();
     await ready();

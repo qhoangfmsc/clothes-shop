@@ -31,7 +31,8 @@ interface AuthState {
   user: AuthUser | null;
   isLoading: boolean;
   isAuthenticated: boolean;
-  login: (idToken: string) => Promise<void>;
+  /** Resolves with the account the API just signed in, so the caller need not wait for a re-render to know who it is. */
+  login: (idToken: string) => Promise<AuthUser | null>;
   logout: () => void;
   refresh: () => Promise<void>;
 }
@@ -40,7 +41,7 @@ const AuthContext = createContext<AuthState>({
   user: null,
   isLoading: true,
   isAuthenticated: false,
-  login: async () => {},
+  login: async () => null,
   logout: () => {},
   refresh: async () => {},
 });
@@ -55,7 +56,7 @@ const LAST_GOOGLE_EMAIL_KEY = "clothes_shop_last_google_email";
 /** Last page the user was on (path + query, no locale prefix). Kept across logout / session expiry so signing in again returns there. */
 const LAST_PAGE_KEY = "clothes_shop_last_page";
 /** Pages that are never a return target (they would bounce straight back to sign-in). */
-const NO_RETURN_PATHS = ["/login", "/unauthorized"];
+const NO_RETURN_PATHS = ["/login", "/unauthorized", "/app-login"];
 
 function isReturnPath(path: string): boolean {
   if (!path.startsWith("/") || path.startsWith("//")) return false;
@@ -159,6 +160,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       /* storage blocked — next sign-in just shows the account chooser */
     }
     setUser(data.user);
+    return data.user as AuthUser;
   }, []);
 
   /** Logout — clear tokens and user at once, then tell the BE to revoke them */
