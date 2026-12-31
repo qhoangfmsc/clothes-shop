@@ -6,7 +6,7 @@ import { motion } from "framer-motion";
 import { useTranslations } from "next-intl";
 import { useErrorMessage } from "@/src/i18n/use-error-message";
 import { useGoogleLogin } from "@react-oauth/google";
-import { readLastGoogleEmail, readLastPage, useAuth } from "@/src/contexts/auth-context";
+import { readLastGoogleEmail, readLastPage, useAuth, type AuthUser } from "@/src/contexts/auth-context";
 import Checkbox from "@/src/app/[locale]/_components/Checkbox";
 
 const CONSENT_LINK_CLASS =
@@ -39,9 +39,15 @@ interface GoogleSignInButtonProps {
   /** Leave the page after signing in: back to the last page used (home when unknown). Only for the `/login` page —
    *  the popup and the private-page modal sit on the page the user is already on, so they stay put. */
   redirectAfterLogin?: boolean;
+  /** Ask for the terms and privacy tick before Google opens (default). Off only where the visitor is staff signing in to the admin app. */
+  requireConsent?: boolean;
+  /** Always show Google's account chooser (no remembered account is pre-selected), so the visitor sees and picks the account. */
+  selectAccount?: boolean;
+  /** Called once, after a successful sign-in has stored the session, with the account the API signed in. */
+  onSignedIn?: (user: AuthUser | null) => void;
 }
 
-export default function GoogleSignInButton({ redirectAfterLogin = false }: GoogleSignInButtonProps) {
+export default function GoogleSignInButton({ redirectAfterLogin = false, requireConsent = true, selectAccount = false, onSignedIn }: GoogleSignInButtonProps) {
   const t = useTranslations("auth.login.google");
   const toErrorMessage = useErrorMessage();
   const tConsent = useTranslations("auth.login.consent");
@@ -51,7 +57,7 @@ export default function GoogleSignInButton({ redirectAfterLogin = false }: Googl
   const [error, setError] = useState<string | null>(null);
   /* Not remembered: every sign-in starts unticked, so consent is given each time */
   const [accepted, setAccepted] = useState(false);
-  const canSignIn = accepted && !isLoading;
+  const canSignIn = (accepted || !requireConsent) && !isLoading;
   /* Read once, on the first render: useGoogleLogin hands its options to Google only when the client
      is created, so a value that arrives later would be ignored. */
   const [lastEmail] = useState(readLastGoogleEmail);
@@ -64,7 +70,8 @@ export default function GoogleSignInButton({ redirectAfterLogin = false }: Googl
       setError(null);
       try {
         // Send the authorization code to BE for exchange
-        await login(codeResponse.code);
+        const user = await login(codeResponse.code);
+        onSignedIn?.(user);
         if (redirectAfterLogin) router.push(readLastPage() ?? "/");
       } catch (err) {
         setError(toErrorMessage(err, t("failed")));
@@ -77,7 +84,8 @@ export default function GoogleSignInButton({ redirectAfterLogin = false }: Googl
     },
     /* Returning user: point Google at the account they used last (login_hint) so the popup skips the
        account chooser and they only confirm. No history → Google's default behaviour. */
-    hint: lastEmail,
+    hint: selectAccount ? undefined : lastEmail,
+    select_account: selectAccount || undefined,
   });
 
   return (
@@ -104,7 +112,7 @@ export default function GoogleSignInButton({ redirectAfterLogin = false }: Googl
           fontFamily: "var(--font-primary)",
           fontWeight: 500,
           letterSpacing: "-0.02em",
-          cursor: isLoading ? "wait" : accepted ? "pointer" : "not-allowed",
+          cursor: isLoading ? "wait" : canSignIn ? "pointer" : "not-allowed",
           boxShadow: "var(--shadow-sm)",
           transition: `opacity var(--duration-fast) var(--ease-default), transform var(--duration-fast) var(--ease-default), box-shadow var(--duration-fast) var(--ease-default), border-color var(--duration-fast) var(--ease-default)`,
           width: "100%",
@@ -132,30 +140,32 @@ export default function GoogleSignInButton({ redirectAfterLogin = false }: Googl
 
       {/* Terms & privacy consent — the Google button above stays disabled until it is ticked.
           Links open in a new tab so the sign-in state is not lost while reading. */}
-      <label className="mt-2 flex w-full max-w-[20rem] cursor-pointer items-start gap-3 text-left font-primary text-sm leading-[140%] tracking-[-0.02em] text-[var(--text-secondary)]">
-        <Checkbox
-          className="mt-0.5"
-          checked={accepted}
-          onCheckedChange={setAccepted}
-          disabled={isLoading}
-        />
-        <span>
-          {tConsent.rich("label", {
-            terms: (chunks) => (
-              <Link href="/terms" target="_blank" rel="noopener noreferrer" className={CONSENT_LINK_CLASS}>
-                {chunks}
-              </Link>
-            ),
-            privacy: (chunks) => (
-              <Link href="/privacy" target="_blank" rel="noopener noreferrer" className={CONSENT_LINK_CLASS}>
-                {chunks}
-              </Link>
-            ),
-          })}
-        </span>
-      </label>
+      {requireConsent && (
+        <label className="mt-2 flex w-full max-w-[20rem] cursor-pointer items-start gap-3 text-left font-primary text-sm leading-[140%] tracking-[-0.02em] text-[var(--text-secondary)]">
+          <Checkbox
+            className="mt-0.5"
+            checked={accepted}
+            onCheckedChange={setAccepted}
+            disabled={isLoading}
+          />
+          <span>
+            {tConsent.rich("label", {
+              terms: (chunks) => (
+                <Link href="/terms" target="_blank" rel="noopener noreferrer" className={CONSENT_LINK_CLASS}>
+                  {chunks}
+                </Link>
+              ),
+              privacy: (chunks) => (
+                <Link href="/privacy" target="_blank" rel="noopener noreferrer" className={CONSENT_LINK_CLASS}>
+                  {chunks}
+                </Link>
+              ),
+            })}
+          </span>
+        </label>
+      )}
 
-      {!accepted && (
+      {requireConsent && !accepted && (
         <p
           style={{
             color: "var(--text-muted)",

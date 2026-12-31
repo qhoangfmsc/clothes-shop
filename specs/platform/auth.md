@@ -1,6 +1,6 @@
 # Auth (phiên đăng nhập) — Tech spec
 
-> **Nhóm:** Platform · **Cập nhật:** 2026-12-18 · **Trạng thái:** Implemented
+> **Nhóm:** Platform · **Cập nhật:** 2026-12-30 · **Trạng thái:** Implemented
 > **Doc:** [platform/auth](../../docs/platform/auth.md) · **Test:** `tests/platform/auth/`
 
 ## 1. Bối cảnh & mục tiêu
@@ -30,6 +30,7 @@ Hậu quả: sửa lỗi refresh ở một nơi dễ quên nơi kia; hai bản d
 | `AuthProvider` dùng hàm token của `session.ts` | Gộp `fetchMe` / `tryRefresh` / `login` của `AuthProvider` vào `session.ts`: chúng cần `user` trong phản hồi và có quy tắc xóa token khác, thuộc trách nhiệm "trạng thái danh tính" |
 | `use-media-upload.ts` lấy token từ `session.ts` | Thêm refresh cho upload (hiện không có, giữ nguyên) |
 | Phủ test cả phần còn lại của module theo ma trận (guard, quyền, popup đăng nhập, mật khẩu hệ thống, đăng xuất, nút Google, màn chặn) | Đổi hành vi của các phần đó: chỉ khóa hành vi hiện tại bằng test. Các quan sát dưới mục 3 là *sự thật hiện tại*, không phải quyết định mới |
+| (2026-12-22) Trang `/app-login`: cho app admin (Electron, repo riêng) đăng nhập bằng trình duyệt rồi nhận refresh token qua `http://127.0.0.1:<port>/callback` | Tạo mã dùng một lần/PKCE (cần BE mới; BE giữ nguyên theo yêu cầu). Kiểm quyền admin ở trang này (app tự kiểm `canAccessAdmin`, BE kiểm từng API) |
 
 ## 3. Hợp đồng
 
@@ -46,6 +47,16 @@ Hành vi bất biến (mỗi dòng có test ở mục 6):
 - **Lỗi BE** → `ApiError(message || "", status, errorCode)`: thiếu `message` thì để rỗng để UI dùng chữ dịch.
 - **Kết quả**: `authApi` trả `res.json()` nguyên; `apiFetch` và `apiFetchStandalone` trả qua `mapMediaUrls` (trừ `raw: true` ở `apiFetch`). `FormData` được gửi nguyên (không `Content-Type`).
 
+**Trang `/[locale]/app-login?port=<số>&state=<chuỗi>` (đăng nhập cho app admin; cả `vi` và `en`, `noindex`, `referrer: no-referrer`):**
+
+- **Màn hình tối giản, cùng bảng màu với `/login` của khách**: tên thương hiệu DOOVAN với nhãn ADMIN nhỏ bên dưới (chính là `<h1>`, không có dòng tiêu đề "Đăng nhập" riêng) và một thao tác (nút Google); nền gradient và thẻ mờ như `/login`. App chỉ có **một** màu chủ đạo (của phía client), không có màu riêng cho admin (không nền tối, không dấu ✦ hay nhãn vàng của sidebar admin). **Không** hiện email, tên hay bất kỳ thông tin tài khoản nào, và không có đoạn giải thích dài.
+- **Tham số**: hợp lệ khi mỗi tham số xuất hiện đúng một lần; `port` chỉ gồm chữ số, là số nguyên từ 1024 đến 65535 (không dấu, không số 0 đứng đầu, không thập phân/hex); `state` khớp `^[A-Za-z0-9_-]{16,128}$` (bộ ký tự của base64url, không có ký tự nào làm vỡ fragment). Sai hoặc thiếu → khối lỗi, **không** có nút đăng nhập, **không** chuyển hướng (và không có đường nào đọc token để chuyển).
+- **Luôn đi qua Google, mỗi lần**: dù trình duyệt đang có phiên web, trang **không** dùng phiên đó và không tự chuyển gì; trang chỉ có nút "Tiếp tục với Google" (`GoogleSignInButton` với `requireConsent={false}`, `selectAccount`, không `redirectAfterLogin`). Bấm nút mở cửa sổ Google **luôn hiện bảng chọn tài khoản** (`select_account`, không `login_hint`). Chỉ khi Google trả mã và BE cấp phiên xong thì mới xét chuyển hướng.
+- **Quyền trước khi chuyển**: sau khi BE cấp phiên, tài khoản vừa chọn phải `canAccessAdmin` (role `admin` hoặc có ít nhất một permission). Không đủ → thông báo "không có quyền quản trị", **không** chuyển token đi đâu, nút Google còn nguyên để chọn tài khoản khác. (Đây là tối thiểu hóa, không phải cổng bảo mật: BE kiểm quyền từng API và app kiểm lại `canAccessAdmin`.)
+- **Chuyển hướng**: `window.location.replace("http://127.0.0.1:<port>/callback#refreshToken=<giá trị>&state=<state>")`; giao thức, host (`127.0.0.1`) và đường dẫn (`/callback`) cố định trong code, **không** lấy từ query; phần fragment dựng bằng `URLSearchParams` nên `+ / = & # %` và khoảng trắng của token không làm vỡ cặp `refreshToken`/`state`. Refresh token đọc bằng `getRefreshToken()` ngay sau đăng nhập; không có thì báo lỗi và không chuyển. Việc app kiểm "đăng nhập thành công chưa" làm ở phía app, sau khi nhận callback.
+- **Không ghi log**: trang không gọi `console.*`; refresh token không nằm trong state React, DOM hay URL của chính trang này.
+- `/app-login` (kể cả có query) không bao giờ được ghi làm "trang cuối cùng" (như `/login` và `/unauthorized`).
+
 **Hành vi của phần danh tính và quyền (khóa bằng test, không đổi):**
 
 - `hasPermission`: nếu `user.permissions` có phần tử thì **chỉ** xét danh sách đó (ghi đè role); mảng rỗng hoặc vắng thì xét theo role (`admin` có đủ 28, `user` không có gì). Role lạ hoặc quyền lạ → `false`. FE **không** xét `status` của tài khoản (BE từ chối các lệnh gọi).
@@ -55,7 +66,7 @@ Hành vi bất biến (mỗi dòng có test ở mục 6):
 - `requireAuth(action, loginAction)`: đã đăng nhập → chạy ngay; khách → phát `login-prompt:open` với `{ onSuccess: action, action: loginAction }` (mặc định `continue`) và **không** chạy. Popup: chạy `action` sau 100 ms khi chuyển từ khách sang đã đăng nhập lúc popup đang mở; đóng popup (nút, X, Esc, nền) hủy `action`.
 - Mật khẩu hệ thống: mở khóa lưu timestamp ở `sessionStorage["admin_system_unlocked_at"]`, hết hạn đúng 15 phút (mốc 15:00 đã khóa); giá trị hỏng → khóa; server → khóa. Sai mật khẩu → báo lỗi, xóa ô nhập, vẫn khóa; hủy hoặc bấm nền → `false`. Cổng admin kiểm lại mỗi lần đổi `pathname`; hủy → `router.replace("/")`.
 - `SignOutButton`: hỏi xác nhận (`alertdialog`); xác nhận → `logout()` rồi `onSignedOut`; hủy → không làm gì.
-- Nút Google: khóa tới khi tick điều khoản; nhận mã từ popup → `login(code)`; trên `/login` (`redirectAfterLogin`) chuyển tới trang cuối cùng hoặc `/`; lỗi hiện thông điệp của API (hoặc `auth.login.google.failed`); popup bị đóng → `auth.login.google.cancelled`.
+- Nút Google: khóa tới khi tick điều khoản (trừ khi `requireConsent={false}`: không có checkbox, nút sẵn sàng ngay); nhận mã từ popup → `login(code)`; trên `/login` (`redirectAfterLogin`) chuyển tới trang cuối cùng hoặc `/`; lỗi hiện thông điệp của API (hoặc `auth.login.google.failed`); popup bị đóng → `auth.login.google.cancelled`.
 - Màn chặn khách (`UnauthenticatedState`) không đóng được và khóa cuộn trang; `/unauthorized` hiện câu và nút khác nhau cho khách và người đã đăng nhập, kèm nhãn role.
 
 API mới của `src/lib/session.ts`:
@@ -106,12 +117,19 @@ AuthProvider ──► getAccessToken / saveTokens / clearTokens      session.ts
 | **Observer** (`window` event `auth:session-expired`) giữ nguyên | `AuthProvider` (React) và `session.ts` (không React) không biết nhau | Truyền callback/context vào `session.ts`: kéo React vào lớp thấp |
 | **Test double ở biên** (MSW cho API, bản giả cho router và popup Google) thay vì mock từng module nội bộ | Component chạy qua `AuthProvider`, guard và provider thật; test phát hiện lỗi nối dây giữa chúng | Mock `useAuth` ở từng test (nhanh, nhưng không kiểm tra provider thật) |
 | **Fixture danh tính** (`IDENTITIES`: khách, user, admin đủ quyền, admin thiếu quyền) | Ma trận test dùng đúng bốn người dùng ở mọi file | Mỗi test tự dựng user |
+| **Allowlist cho tham số của `/app-login`** (`parseAppLoginParams`): chỉ nhận đúng dạng đã định, mọi thứ khác bị từ chối | Hai giá trị này đi vào một URL có fragment và gửi ra một cổng cục bộ; liệt kê cái được phép dễ chứng minh đúng hơn là chặn từng ký tự xấu (`&`, `#`, `/`…) | Lọc/escape ký tự nguy hiểm: quên một ký tự là lọt |
+| **Hàm thuần cho phần nhạy cảm** (`parseAppLoginParams`, `buildAppLoginCallback` trong `_common/callback.ts`), component chỉ nối dây | Biên bảo mật nhỏ, test được từng ca và phá thử bằng đột biến mà không cần render; host/giao thức/đường dẫn của URL đích là hằng trong code | Dựng URL ngay trong component: khó test, dễ thay bằng giá trị từ query |
+| **Luôn qua Google và ép bảng chọn tài khoản** (`selectAccount`: `select_account`, bỏ `login_hint`; trang không đọc phiên có sẵn) | Người dùng phải *thấy và chọn* tài khoản mình trao cho app; dùng lại phiên web đang có làm người dùng không biết mình vào nick nào, và một đường dẫn bất kỳ là đủ để rút phiên ra cổng cục bộ. Chọn tài khoản ở Google là hành động chủ ý duy nhất cần có | Nút "Tiếp tục" dùng phiên sẵn có (đã làm ở bản trước, bỏ theo yêu cầu); luôn tự chuyển khi đã đăng nhập |
+| **Chặn tài khoản không có quyền admin trước khi chuyển token** (`canAccessAdmin` trên user mà `login` trả về) | Tối thiểu hóa: một tài khoản không dùng được app thì không nhận refresh token 30 ngày ở cổng cục bộ, và người gõ tay link không đi xa hơn một trang đăng nhập thường. Không thay thế quyền ở BE | Không kiểm (app tự từ chối sau); chỉ kiểm ở app |
+| **Tái dùng `GoogleSignInButton`** thay vì viết luồng Google thứ hai, thêm ba prop có mặc định cũ: `requireConsent` (`true`), `selectAccount` (`false`), `onSignedIn(user)` | Một nơi duy nhất giữ lỗi và luồng popup; `/app-login` chỉ bật những khác biệt của nó (không tick điều khoản cho nhân viên, luôn chọn tài khoản, báo cho trang biết ai vừa đăng nhập). Mặc định giữ nguyên nên mọi chỗ cũ không đổi | Nút riêng cho `/app-login` (hai luồng Google lệch nhau); bỏ checkbox ở mọi nơi (đổi hành vi storefront) |
+| **Không hiện danh tính trên màn đăng nhập app** | Màn này có thể hiện trên máy dùng chung hay chiếu lên màn hình; email là dữ liệu cá nhân và không cần ở đây vì người dùng tự chọn tài khoản trên cửa sổ Google | Hiện email để người dùng thấy mình đang cho phép tài khoản nào (đã làm ở bản đầu, bỏ theo yêu cầu) |
 
 ### Kiến trúc
 
 - Tầng: UI → client (`authApi`/`apiFetch`) → `session.ts` → `api.ts`/`fetch`. `session.ts` nằm trong `src/lib/` vì được dùng bởi ≥ 2 module (auth, data-layer, cart, wishlist qua client).
 - State thuộc loại **client state ngoài React** (token trong `localStorage`); user là state React trong `AuthProvider`. Hai thứ nối với nhau bằng event, không phải bằng import.
 - Không tạo `index.ts` barrel (rule 7).
+- `/app-login` theo module-first: `(auth)/app-login/` giữ `page.tsx` (server, metadata), `AppLoginContent.tsx` (client, nối `useAuth` + `GoogleSignInButton`) và `_common/callback.ts` (hàm thuần). Phụ thuộc một chiều: content → `_common/callback.ts`, `session.ts` (`getRefreshToken`), `auth-context`. Không thêm state toàn cục; `GoogleSignInButton` được import từ `../login/_components/` (cùng module).
 
 ### SOLID
 
@@ -125,7 +143,8 @@ AuthProvider ──► getAccessToken / saveTokens / clearTokens      session.ts
 
 ### Conventions
 
-- Code, comment, tên tiếng Anh; không UI text mới nên không đụng i18n.
+- Code, comment, tên tiếng Anh. Chữ mới của `/app-login` nằm ở `auth.login.app.*` của `src/messages/{vi,en}/auth/login.json` (cả hai ngôn ngữ), không có chuỗi cứng trong component.
+- `/app-login` dựng bằng class Tailwind (rem, mobile-first), không `style={{}}`; không `console.*`; không chuỗi `127.0.0.1` ngoài `callback.ts`.
 - Không `any`; `unknown` ở chỗ dữ liệu BE chưa kiểm chứng.
 - Khối comment đầu file theo kiểu các file `lib/` hiện có; comment giải thích *vì sao* (ví dụ vì sao `expireSession` được gọi cả khi không có refresh token).
 - Lỗi đi qua `ApiError` (xem [06-errors-and-toasts](../../.agent/skills/06-errors-and-toasts.md)).
@@ -156,7 +175,7 @@ Test đặc tả hành vi **chạy xanh trên code cũ trước khi refactor** v
 | ID-3E | `login` lỗi từ BE → `ApiError`, vẫn là khách | lỗi | khách | component | `tests/platform/auth/auth-context.test.tsx` |
 | ID-4 | `logout` xóa token và `user` ngay, giữ email gợi ý, và báo BE thu hồi bằng token vừa có; bấm hai lần liền chỉ báo BE một lần (lần hai không còn token); không báo BE khi không có token | đúng | user | component | `tests/platform/auth/auth-context.test.tsx` |
 | ID-5 | Event hết phiên → `user = null` | lỗi | user | component | `tests/platform/auth/auth-context.test.tsx` |
-| ID-6 | Trang cuối cùng: ghi đường dẫn + query; bỏ `/login`, `/unauthorized`; chặn giá trị không phải đường dẫn trong app | đúng | — | component | `tests/platform/auth/auth-context.test.tsx` |
+| ID-6 | Trang cuối cùng: ghi đường dẫn + query; bỏ `/login`, `/unauthorized`, `/app-login` (kể cả có query); chặn giá trị không phải đường dẫn trong app | đúng | — | component | `tests/platform/auth/auth-context.test.tsx` |
 | PERM-1 | Khách không có quyền, vai trò hay truy cập admin nào; điều kiện rỗng thì thỏa | đúng | khách | unit | `tests/platform/auth/permissions.test.ts` |
 | PERM-2 | Khách hàng không có quyền; được cấp quyền riêng thì chỉ có quyền đó và vào được admin | đúng | user | unit | `tests/platform/auth/permissions.test.ts` |
 | PERM-3 | Admin có đủ 28 quyền qua role; danh sách rỗng không giới hạn | đúng | admin đủ quyền | unit | `tests/platform/auth/permissions.test.ts` |
@@ -183,6 +202,7 @@ Test đặc tả hành vi **chạy xanh trên code cũ trước khi refactor** v
 | OUT-2 | Đăng xuất: hủy thì không làm gì | đúng | user | component | `tests/platform/auth/sign-out-button.test.tsx` |
 | OUT-3 | Đăng xuất không cần `onSignedOut` | đúng | user | component | `tests/platform/auth/sign-out-button.test.tsx` |
 | GSI-1 | Nút Google khóa tới khi tick điều khoản; link điều khoản và chính sách mở tab mới | đúng | khách | component | `tests/platform/auth/google-sign-in.test.tsx` |
+| GSI-5 | Không có cổng điều khoản (`requireConsent={false}`): nút sẵn sàng ngay, không checkbox/gợi ý; bấm thì mở Google và đăng nhập được | đúng | khách | component | `tests/platform/auth/google-sign-in.test.tsx` |
 | GSI-2 | Gợi ý tài khoản Google gần nhất | đúng | khách | component | `tests/platform/auth/google-sign-in.test.tsx` |
 | GSI-3 | Đăng nhập thành công: lưu phiên, gửi mã, chuyển tới trang cuối hoặc `/` khi ở `/login` | đúng | khách | component | `tests/platform/auth/google-sign-in.test.tsx` |
 | GSI-4 | Đăng nhập lỗi: thông điệp của API hoặc câu mặc định, popup bị đóng, xóa lỗi cũ khi thử lại | lỗi | khách | component | `tests/platform/auth/google-sign-in.test.tsx` |
@@ -191,7 +211,22 @@ Test đặc tả hành vi **chạy xanh trên code cũ trước khi refactor** v
 | DENIED-2 | `/unauthorized` cho khách hàng: email, nhãn role, nút về cửa hàng | đúng | user | component | `tests/platform/auth/access-screens.test.tsx` |
 | DENIED-3 | `/unauthorized` cho admin thiếu quyền: nhãn admin; role lạ hiện nguyên | lỗi | admin thiếu quyền | component | `tests/platform/auth/access-screens.test.tsx` |
 | PAGE-1 | Trang `/login`: lời chào, nút Google khóa, về trang chủ | đúng | khách | component | `tests/platform/auth/access-screens.test.tsx` |
+| APP-1 | `/app-login`, tham số: chỉ nhận `port` là số nguyên 1024–65535 và `state` đúng bộ ký tự/độ dài; từ chối thiếu, trùng, lẫn chữ, âm/thập phân/hex/dấu cách/số 0 đứng đầu, ngoài khoảng, `state` có `& # = / %` hoặc khoảng trắng | lỗi | — | unit | `tests/platform/auth/app-login-params.test.ts` |
+| APP-2 | `/app-login`, URL đích: đúng `http://127.0.0.1:<port>/callback#refreshToken=…&state=…`; token có `+ / = & # %` và khoảng trắng vẫn đọc lại nguyên vẹn | đúng | — | unit | `tests/platform/auth/app-login-params.test.ts` |
+| APP-3 | Khách mở trang với tham số đúng: nhãn ADMIN là tiêu đề duy nhất (không có chữ "Đăng nhập"), nút Google sẵn sàng ngay, không checkbox điều khoản, chưa chuyển hướng | đúng | khách | component | `tests/platform/auth/app-login.test.tsx` |
+| APP-3S | Trình duyệt **đang có phiên web**: trang vẫn chỉ có nút Google, không tự chuyển, không hiện email/tên, không có nút "Tiếp tục"; cửa sổ Google luôn bật bảng chọn tài khoản (`select_account`) và không có `login_hint` dù đã nhớ email cũ | đúng | user | component | `tests/platform/auth/app-login.test.tsx` |
+| APP-4 | Đăng nhập Google ngay trên trang bằng tài khoản admin đủ quyền: chuyển đúng một lần tới URL đích với refresh token BE vừa cấp và đúng `state`, bằng `replace` | đúng | admin đủ quyền | component | `tests/platform/auth/app-login.test.tsx` |
+| APP-4L | Đăng nhập bằng tài khoản admin thiếu quyền (chỉ có một permission): vẫn chuyển (`canAccessAdmin` đúng) | đúng | admin thiếu quyền | component | `tests/platform/auth/app-login.test.tsx` |
+| APP-5 | Đăng nhập bằng tài khoản không có quyền admin: báo "không có quyền quản trị", **không** chuyển, nút Google còn để chọn tài khoản khác | lỗi | user | component | `tests/platform/auth/app-login.test.tsx` |
+| APP-6 | Tham số sai (từng loại): khối lỗi, không nút Google, không chuyển hướng | lỗi | khách | component | `tests/platform/auth/app-login.test.tsx` |
+| APP-6U | Tham số sai (từng loại) khi trình duyệt đang có phiên: khối lỗi, không nút Google, không chuyển hướng | lỗi | user | component | `tests/platform/auth/app-login.test.tsx` |
+| APP-7 | Đăng nhập Google bị BE từ chối: hiện lỗi, không chuyển | lỗi | khách | component | `tests/platform/auth/app-login.test.tsx` |
+| APP-8 | BE cấp phiên nhưng không có refresh token: báo lỗi, không chuyển | lỗi | admin đủ quyền | component | `tests/platform/auth/app-login.test.tsx` |
+| APP-9 | Không ghi log: không `console.*` nào mang refresh token; token không có trong DOM | đúng | admin đủ quyền | component | `tests/platform/auth/app-login.test.tsx` |
+| APP-10 | Tiếng Anh | đúng | khách | component | `tests/platform/auth/app-login.test.tsx` |
+| GSI-6 | `selectAccount`: cửa sổ Google luôn hỏi tài khoản (`select_account`, không `login_hint` dù đã nhớ email); `onSignedIn(user)` được gọi đúng một lần sau khi `login` xong với user BE trả, và không được gọi khi đăng nhập lỗi | đúng | khách | component | `tests/platform/auth/google-sign-in.test.tsx` |
 | E2E-1 | Trang `/login` hiển thị và nút Google bị khóa cho tới khi tick điều khoản (chỉ đọc, API thật) | đúng | khách | e2e | `tests/platform/auth/login.e2e.ts` |
+| E2E-4 | `/vi/app-login` với tham số đúng hiện nhãn ADMIN và nút Google sẵn sàng, không checkbox; tham số sai hiện lỗi; không tràn ngang ở desktop và phone (chỉ đọc); khi môi trường đích chưa có trang (404) thì bỏ qua, tự chạy lại khi đã deploy | đúng | khách | e2e | `tests/platform/auth/login.e2e.ts` |
 | E2E-2 | Khách vào trang riêng (tài khoản, giỏ, đơn, yêu thích) thấy màn chặn đăng nhập; không tràn ngang | đúng | khách | e2e | `tests/e2e/private-pages.e2e.ts` |
 | E2E-3 | Tài khoản test đã đăng nhập vào được trang tài khoản và yêu thích, giữ phiên sau khi tải lại, access token cũ tự làm mới (cần `E2E_REFRESH_TOKEN`) | đúng | user | e2e | `tests/e2e/signed-in.auth.e2e.ts` |
 
@@ -204,6 +239,8 @@ Coverage: `session.ts`, `auth-api.ts`, `use-api-auth.ts` có ngưỡng dòng ≥
 | Dedupe toàn cục thay đổi thời điểm refresh | `session-dedupe.test.ts` | Đổi `refreshPromise` về theo instance (chỉ ở `session.ts`) |
 | Đứt vòng import (`api.ts` ↔ `session.ts`) | `tsc`, test | `session.ts` chỉ import `ApiError` từ `api.ts` |
 | `use-media-upload.ts` đọc token cũ | `tsc` (import đổi), E2E upload ở roadmap | Khôi phục export `getAccessToken` ở `auth-api.ts` |
+| `/app-login` đưa refresh token (30 ngày) qua URL tới một cổng cục bộ; tiến trình khác trên máy người xem có thể đã nghe sẵn cổng đó | Test APP-3S/4/5/6 (luôn qua Google, host cố định, allowlist, chặn tài khoản không quyền), đột biến cho từng chốt | Gỡ route `/app-login`; hướng bền hơn là app đăng ký `state` ở BE rồi trang xác nhận và dùng một lần (ngoài phạm vi, BE giữ nguyên) |
+| Ai đó tự gõ link `/app-login?port=…&state=…` (không từ app): trang công khai nên FE không chứng minh được link đến từ app | Chỉ chuyển sau khi người đó đăng nhập Google và có quyền admin; token chỉ tới `127.0.0.1` của chính máy họ; thiếu/sai tham số thì chỉ thấy lỗi | Đăng ký `state` ở BE (một lần, hạn 5 phút) khi BE được phép đổi |
 
 Thay đổi nhìn thấy được: không. Một thay đổi hành vi nhỏ có chủ đích: hai request 401 đồng thời đi qua hai client khác nhau nay chỉ refresh một lần (trước đây hai lần).
 
@@ -220,3 +257,9 @@ Ghi chú sửa lỗi tài liệu: bản đầu của spec và comment trong `ses
 - 2026-10-22 · Lỗi BE không có `message` cho `ApiError` có `message` rỗng (trước đó là `API error: <status>`), theo `toApiError` của data-layer.
 - 2026-10-22 · `apiFetchStandalone` (thunk giỏ hàng và yêu thích) dùng `requestWithSession`: access token hết hạn mà refresh token còn hạn thì tự làm mới và thử lại thay vì thất bại im lặng (giỏ và yêu thích không đồng bộ được); refresh thất bại thì phiên hết hạn như ở `authApi` và `apiFetch`. Quyết định của chủ dự án (giao cho tôi chọn). Test SES-6 đổi theo.
 - 2026-12-18 · Đăng xuất gọi `POST /api/auth/logout` của BE (spec BE auth/0004, tokenVersion): thêm `revokeSessionOnServer` ở `session.ts`, `logout()` của `AuthProvider` dùng nó sau khi đã xóa phiên local; thêm SES-10, SES-10E, mở rộng ID-4.
+- 2026-12-22 · Thêm trang `/app-login` cho app admin (Electron, repo riêng): nhận `port` + `state`, dùng `GoogleSignInButton`, rồi chuyển trình duyệt về `http://127.0.0.1:<port>/callback#refreshToken=…&state=…`. Quyết định: allowlist tham số, host cố định, nút "Cho phép" khi đã đăng nhập từ trước, không log. Thêm APP-1…APP-10, E2E-4; mở rộng ID-6.
+- 2026-12-26 · Rút gọn màn `/app-login` theo yêu cầu: bỏ email và các đoạn giải thích, chỉ còn nhãn ✦ DOOVAN + ADMIN, tiêu đề "Đăng nhập" và một nút (Google, hoặc "Tiếp tục" khi đã đăng nhập); nền tối kiểu admin. `GoogleSignInButton` thêm prop `requireConsent` (mặc định `true`), `/app-login` tắt nó. Thêm GSI-5; sửa APP-3, APP-5 (không lộ danh tính).
+- 2026-12-26 · Sửa luồng `/app-login` theo yêu cầu: **luôn qua Google và ép bảng chọn tài khoản**, không dùng phiên web có sẵn (bỏ nút "Tiếp tục" và logic `arrival`); chặn tài khoản không `canAccessAdmin` trước khi chuyển token. `GoogleSignInButton` thêm `selectAccount` và `onSignedIn`; `login()` của `AuthProvider` trả về `user`. Thay APP-3S, APP-4L, APP-5 và GSI-6.
+- 2026-12-30 · Giao diện `/app-login` đổi sang màu chủ đạo của phía client (gradient và thẻ mờ như `/login`), bỏ nền tối, dấu ✦ và nhãn vàng của sidebar admin: phía app chỉ dùng một bảng màu. Không đổi hành vi.
+- 2026-12-30 · `/app-login` bỏ dòng tiêu đề "Đăng nhập": chỉ còn DOOVAN + ADMIN (là `<h1>`) và nút "Tiếp tục với Google" (APP-3 đã ghi sẵn). Màn "liên kết không hợp lệ" vẫn có tiêu đề riêng.
+- 2026-12-31 · E2E-4 bỏ qua (skip) khi `/app-login` trả 404 ở môi trường đích: CI chạy e2e với site đã deploy nên trang mới luôn đỏ trước khi merge. Đánh đổi: nếu trang hỏng thành 404 sau khi deploy thì ca này cũng bị bỏ qua; cách triệt để là chạy e2e với Vercel Preview của PR (việc riêng).

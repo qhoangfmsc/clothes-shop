@@ -1,7 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import GoogleSignInButton from "@/src/app/[locale]/(auth)/login/_components/GoogleSignInButton";
 import { useAuth } from "@/src/contexts/auth-context";
 import { API, ACCESS_KEY } from "@/tests/_support/api";
@@ -64,6 +64,77 @@ describe("GSI-1 the terms gate, for a guest (khách)", () => {
     expect(screen.getByRole("link", { name: "Điều khoản sử dụng" })).toHaveAttribute("href", "/terms");
     expect(screen.getByRole("link", { name: "Điều khoản sử dụng" })).toHaveAttribute("target", "_blank");
     expect(screen.getByRole("link", { name: "Chính sách bảo mật" })).toHaveAttribute("href", "/privacy");
+  });
+});
+
+describe("GSI-5 without the terms gate (requireConsent off), for a guest (khách)", () => {
+  it("is ready at once, with no tick and no hint", async () => {
+    await renderApp(<GoogleSignInButton requireConsent={false} />);
+
+    expect(button()).toBeEnabled();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.queryByText(msg("auth.login.consent.hint"))).toBeNull();
+  });
+
+  it("opens Google and signs the visitor in", async () => {
+    googleAnswers(signedIn);
+    await renderApp(
+      <>
+        <Who />
+        <GoogleSignInButton requireConsent={false} />
+      </>
+    );
+
+    await userEvent.click(button());
+    expect(google.opened).toBe(1);
+    await google.succeed("code-1");
+
+    await waitFor(() => expect(screen.getByTestId("who")).toHaveTextContent("mai@example.com"));
+  });
+});
+
+describe("GSI-6 choosing the account (selectAccount) and hearing who signed in (onSignedIn), for a guest (khách)", () => {
+  it("always asks Google which account, even when one was used before", async () => {
+    localStorage.setItem("clothes_shop_last_google_email", "mai@example.com");
+
+    await renderApp(<GoogleSignInButton requireConsent={false} selectAccount />);
+
+    expect(google.options?.select_account).toBe(true);
+    expect(google.options?.hint).toBeUndefined();
+  });
+
+  it("without selectAccount keeps the hint and does not force the chooser", async () => {
+    localStorage.setItem("clothes_shop_last_google_email", "mai@example.com");
+
+    await renderApp(<GoogleSignInButton />);
+
+    expect(google.options?.select_account).toBeUndefined();
+    expect(google.options?.hint).toBe("mai@example.com");
+  });
+
+  it("tells the caller who signed in, once, after the session is stored", async () => {
+    googleAnswers(signedIn);
+    const onSignedIn = vi.fn();
+    await renderApp(<GoogleSignInButton requireConsent={false} onSignedIn={onSignedIn} />);
+    await userEvent.click(button());
+
+    await google.succeed("code-1");
+
+    await waitFor(() => expect(onSignedIn).toHaveBeenCalledTimes(1));
+    expect(onSignedIn).toHaveBeenCalledWith(IDENTITIES.user);
+    expect(localStorage.getItem(ACCESS_KEY)).toBe("a1");
+  });
+
+  it("stays silent when the sign-in fails", async () => {
+    googleAnswers(() => HttpResponse.json({ message: "no", errorCode: 99999 }, { status: 400 }));
+    const onSignedIn = vi.fn();
+    await renderApp(<GoogleSignInButton requireConsent={false} onSignedIn={onSignedIn} />);
+    await userEvent.click(button());
+
+    await google.succeed("bad");
+
+    expect(await screen.findByText("no")).toBeInTheDocument();
+    expect(onSignedIn).not.toHaveBeenCalled();
   });
 });
 

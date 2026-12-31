@@ -163,5 +163,177 @@
     "file": "src/lib/session.ts",
     "find": "  } catch {\n    /* offline or refused: nothing more to do */\n  }",
     "replace": "  } catch (error) {\n    throw error;\n  }"
+  },
+  {
+    "name": "app-login: a port below 1024 is accepted",
+    "file": "src/app/[locale]/(auth)/app-login/_common/callback.ts",
+    "find": "const MIN_PORT = 1024;",
+    "replace": "const MIN_PORT = 0;",
+    "tests": [
+      "tests/platform/auth/app-login-params.test.ts"
+    ]
+  },
+  {
+    "name": "app-login: a port above 65535 is accepted",
+    "file": "src/app/[locale]/(auth)/app-login/_common/callback.ts",
+    "find": "const MAX_PORT = 65535;",
+    "replace": "const MAX_PORT = 99999;",
+    "tests": [
+      "tests/platform/auth/app-login-params.test.ts"
+    ]
+  },
+  {
+    "name": "app-login: the state may hold any character",
+    "file": "src/app/[locale]/(auth)/app-login/_common/callback.ts",
+    "find": "/^[A-Za-z0-9_-]{16,128}$/",
+    "replace": "/^.{16,128}$/",
+    "tests": [
+      "tests/platform/auth/app-login-params.test.ts"
+    ]
+  },
+  {
+    "name": "app-login: a repeated parameter takes its first value",
+    "file": "src/app/[locale]/(auth)/app-login/_common/callback.ts",
+    "find": "return values.length === 1 ? values[0] : null;",
+    "replace": "return values.length >= 1 ? values[0] : null;",
+    "tests": [
+      "tests/platform/auth/app-login-params.test.ts"
+    ]
+  },
+  {
+    "name": "app-login: the token goes in the query instead of the fragment",
+    "file": "src/app/[locale]/(auth)/app-login/_common/callback.ts",
+    "find": "/callback#${",
+    "replace": "/callback?${",
+    "tests": [
+      "tests/platform/auth/app-login-params.test.ts"
+    ]
+  },
+  {
+    "name": "app-login: the token goes to localhost instead of 127.0.0.1",
+    "file": "src/app/[locale]/(auth)/app-login/_common/callback.ts",
+    "find": "http://127.0.0.1:",
+    "replace": "http://localhost:",
+    "tests": [
+      "tests/platform/auth/app-login-params.test.ts"
+    ]
+  },
+  {
+    "name": "app-login: the token is not encoded",
+    "file": "src/app/[locale]/(auth)/app-login/_common/callback.ts",
+    "find": "new URLSearchParams({ refreshToken, state }).toString()",
+    "replace": "`refreshToken=${refreshToken}&state=${state}`",
+    "tests": [
+      "tests/platform/auth/app-login-params.test.ts"
+    ]
+  },
+  {
+    "name": "app-login: the page leaves with assign instead of replace",
+    "file": "src/app/[locale]/(auth)/app-login/AppLoginContent.tsx",
+    "find": "window.location.replace(",
+    "replace": "window.location.assign(",
+    "tests": [
+      "tests/platform/auth/app-login.test.tsx"
+    ]
+  },
+  {
+    "name": "app-login: wrong parameters still offer sign-in",
+    "file": "src/app/[locale]/(auth)/app-login/AppLoginContent.tsx",
+    "find": "if (!params) {\n    return (",
+    "replace": "if (false) {\n    return (",
+    "tests": [
+      "tests/platform/auth/app-login.test.tsx"
+    ]
+  },
+  {
+    "name": "app-login: the refresh token is logged",
+    "file": "src/app/[locale]/(auth)/app-login/AppLoginContent.tsx",
+    "find": "      setHanding(true);",
+    "replace": "      console.log(refreshToken);\n      setHanding(true);",
+    "tests": [
+      "tests/platform/auth/app-login.test.tsx"
+    ]
+  },
+  {
+    "name": "app-login: leaves without a refresh token",
+    "file": "src/app/[locale]/(auth)/app-login/AppLoginContent.tsx",
+    "find": "      if (!refreshToken) {\n        setProblem(\"failed\");\n        return;\n      }\n",
+    "replace": "",
+    "tests": [
+      "tests/platform/auth/app-login.test.tsx"
+    ]
+  },
+  {
+    "name": "last page: /app-login can be a return target",
+    "file": "src/contexts/auth-context.tsx",
+    "find": "[\"/login\", \"/unauthorized\", \"/app-login\"]",
+    "replace": "[\"/login\", \"/unauthorized\"]",
+    "tests": [
+      "tests/platform/auth/auth-context.test.tsx"
+    ]
+  },
+  {
+    "name": "google button: the terms gate is off by default",
+    "file": "src/app/[locale]/(auth)/login/_components/GoogleSignInButton.tsx",
+    "find": "requireConsent = true,",
+    "replace": "requireConsent = false,",
+    "tests": [
+      "tests/platform/auth/google-sign-in.test.tsx"
+    ]
+  },
+  {
+    "name": "app-login: the page asks staff to tick the terms",
+    "file": "src/app/[locale]/(auth)/app-login/AppLoginContent.tsx",
+    "find": "<GoogleSignInButton requireConsent={false} selectAccount onSignedIn={handleSignedIn} />",
+    "replace": "<GoogleSignInButton selectAccount onSignedIn={handleSignedIn} />",
+    "tests": [
+      "tests/platform/auth/app-login.test.tsx"
+    ]
+  },
+  {
+    "name": "app-login: hands a token to an account without admin rights",
+    "file": "src/app/[locale]/(auth)/app-login/AppLoginContent.tsx",
+    "find": "if (!canAccessAdmin(user)) {",
+    "replace": "if (false) {",
+    "tests": [
+      "tests/platform/auth/app-login.test.tsx"
+    ]
+  },
+  {
+    "name": "app-login: Google keeps the remembered account instead of asking",
+    "file": "src/app/[locale]/(auth)/app-login/AppLoginContent.tsx",
+    "find": "requireConsent={false} selectAccount onSignedIn",
+    "replace": "requireConsent={false} onSignedIn",
+    "tests": [
+      "tests/platform/auth/app-login.test.tsx"
+    ]
+  },
+  {
+    "name": "google button: the account chooser is never requested",
+    "file": "src/app/[locale]/(auth)/login/_components/GoogleSignInButton.tsx",
+    "find": "select_account: selectAccount || undefined,",
+    "replace": "select_account: undefined,",
+    "tests": [
+      "tests/platform/auth/google-sign-in.test.tsx"
+    ]
+  },
+  {
+    "name": "google button: the remembered account is still hinted when choosing",
+    "file": "src/app/[locale]/(auth)/login/_components/GoogleSignInButton.tsx",
+    "find": "hint: selectAccount ? undefined : lastEmail,",
+    "replace": "hint: lastEmail,",
+    "tests": [
+      "tests/platform/auth/google-sign-in.test.tsx"
+    ]
+  },
+  {
+    "name": "login: the account that signed in is not returned",
+    "file": "src/contexts/auth-context.tsx",
+    "find": "return data.user as AuthUser;",
+    "replace": "return null;",
+    "tests": [
+      "tests/platform/auth/auth-context.test.tsx",
+      "tests/platform/auth/google-sign-in.test.tsx"
+    ]
   }
 ]

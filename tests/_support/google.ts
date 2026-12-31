@@ -4,7 +4,7 @@ import { vi } from "vitest";
    function that records the click; the test then plays the popup's outcome with `google.succeed(code)` or
    `google.fail()`. Installed for every test in `setup.ts`. */
 
-type LoginOptions = { onSuccess?: (response: { code: string }) => void | Promise<void>; onError?: () => void; hint?: string; flow?: string };
+type LoginOptions = { onSuccess?: (response: { code: string }) => void | Promise<void>; onError?: () => void; hint?: string; flow?: string; select_account?: boolean };
 
 export const google = {
   /** Options the component passed to the latest `useGoogleLogin(...)` call. */
