@@ -1,11 +1,22 @@
 import { readFileSync } from "node:fs";
 import { test as base } from "@playwright/test";
+import { bypassHeaders } from "./vercel-bypass";
 
 /** Write tests (create / update / delete real data) run only when this is explicitly on. */
 export const ALLOW_WRITES = process.env.E2E_ALLOW_WRITES === "1";
 
 /** Put `test.skip(...)` for write flows through this so a read-only run (the default) never changes data. */
 export const test = base.extend<{ requireWrites: void }>({
+  context: async ({ context, baseURL }, provide) => {
+    const secret = process.env.E2E_VERCEL_BYPASS ?? "";
+    if (secret && baseURL) {
+      await context.route(`${new URL(baseURL).origin}/**`, (route) => {
+        const request = route.request();
+        return route.continue({ headers: bypassHeaders(request.url(), baseURL, secret, request.headers()) });
+      });
+    }
+    await provide(context);
+  },
   requireWrites: [
     async ({}, use, testInfo) => {
       testInfo.skip(!ALLOW_WRITES, "changes real data: set E2E_ALLOW_WRITES=1 against a non-production API");

@@ -66,6 +66,20 @@ export async function checkSession(options: { apiUrl: string; refreshToken: stri
   };
 }
 
+/** `checkSession`, trying again only while the API does not answer (a sleeping API wakes up between tries). */
+export async function checkSessionWithPatience(
+  options: Parameters<typeof checkSession>[0],
+  patience: { tries?: number; pauseMs?: number; sleep?: (ms: number) => Promise<void>; check?: typeof checkSession } = {}
+): Promise<SessionCheck> {
+  const { tries = 3, pauseMs = 10_000, sleep = (ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)), check = checkSession } = patience;
+  let result = await check(options);
+  for (let attempt = 1; attempt < tries && result.status === "unreachable"; attempt++) {
+    await sleep(pauseMs);
+    result = await check(options);
+  }
+  return result;
+}
+
 /** Hides most of an email in logs: `mai@example.com` → `m**@example.com`. */
 export function maskEmail(email: string): string {
   const [name = "", domain = ""] = email.split("@");

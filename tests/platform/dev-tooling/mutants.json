@@ -1160,5 +1160,86 @@
     "tests": [
       "tests/platform/dev-tooling/harness-admin.test.tsx"
     ]
+  },
+  {
+    "name": "e2e: wake waits a thousand times longer than the time limit",
+    "file": "tests/_support/api-wake.ts",
+    "find": "if (now() - start >= totalMs) return",
+    "replace": "if (now() - start >= totalMs * 1000) return",
+    "tests": [
+      "tests/platform/dev-tooling/api-wake.test.ts"
+    ]
+  },
+  {
+    "name": "e2e: wake treats an HTTP error as asleep",
+    "file": "tests/_support/api-wake.ts",
+    "find": "await get(`${apiUrl.replace(/\\/$/, \"\")}/`, { signal: AbortSignal.timeout(attemptMs) });",
+    "replace": "await get(`${apiUrl.replace(/\\/$/, \"\")}/`, { signal: AbortSignal.timeout(attemptMs) }).then((r) => { if (!r.ok) throw new Error(\"http\"); });",
+    "tests": [
+      "tests/platform/dev-tooling/api-wake.test.ts"
+    ]
+  },
+  {
+    "name": "e2e: session check retries a rejected token too",
+    "file": "tests/_support/e2e-session.ts",
+    "find": "result.status === \"unreachable\"; attempt++",
+    "replace": "result.status !== \"ok\"; attempt++",
+    "tests": [
+      "tests/platform/dev-tooling/e2e-session.test.ts"
+    ]
+  },
+  {
+    "name": "e2e: session check never retries",
+    "file": "tests/_support/e2e-session.ts",
+    "find": "attempt < tries && result.status",
+    "replace": "attempt < 1 && result.status",
+    "tests": [
+      "tests/platform/dev-tooling/e2e-session.test.ts"
+    ]
+  },
+  {
+    "name": "e2e: bypass header is sent to every origin",
+    "file": "tests/_support/vercel-bypass.ts",
+    "find": "if (!secret || new URL(url).origin !== new URL(baseURL).origin) return headers;",
+    "replace": "if (!secret) return headers;",
+    "tests": [
+      "tests/platform/dev-tooling/vercel-bypass.test.ts"
+    ]
+  },
+  {
+    "name": "e2e: bypass header is sent without a secret",
+    "file": "tests/_support/vercel-bypass.ts",
+    "find": "if (!secret || new URL(url).origin",
+    "replace": "if (new URL(url).origin",
+    "tests": [
+      "tests/platform/dev-tooling/vercel-bypass.test.ts"
+    ]
+  },
+  {
+    "name": "preview: a non-Preview deployment is accepted",
+    "file": "scripts/vercel-preview-url.mjs",
+    "find": "if (deployment.environment !== \"Preview\") continue;",
+    "replace": "",
+    "tests": [
+      "tests/platform/dev-tooling/preview-url.test.ts"
+    ]
+  },
+  {
+    "name": "preview: an unfinished deployment is accepted",
+    "file": "scripts/vercel-preview-url.mjs",
+    "find": "latest?.state === \"success\" && latest.environment_url",
+    "replace": "latest?.environment_url",
+    "tests": [
+      "tests/platform/dev-tooling/preview-url.test.ts"
+    ]
+  },
+  {
+    "name": "preview: the oldest status is read instead of the newest",
+    "file": "scripts/vercel-preview-url.mjs",
+    "find": "statusesOf(deployment.id)[0]",
+    "replace": "statusesOf(deployment.id).at(-1)",
+    "tests": [
+      "tests/platform/dev-tooling/preview-url.test.ts"
+    ]
   }
 ]

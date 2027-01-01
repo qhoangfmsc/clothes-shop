@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { test as setup } from "@playwright/test";
-import { ENV_FILE, checkSession, explainCheck, loadE2EEnv, maskEmail } from "./e2e-session";
+import { ENV_FILE, checkSessionWithPatience, explainCheck, loadE2EEnv, maskEmail } from "./e2e-session";
 
 /* Runs once before the signed-in projects. It checks the test account's refresh token, and either prepares the
    browser state (`.auth/user.json`, git-ignored) or STOPS the signed-in projects with a message that says what to
@@ -27,7 +27,7 @@ setup("prepare the signed-in test account", async ({ baseURL }) => {
   }
   if (!apiUrl) throw new Error(`E2E_BASE_URL is set, so also set E2E_API_URL (the API behind that site) in ${ENV_FILE}.`);
 
-  const check = await checkSession({ apiUrl, refreshToken });
+  const check = await checkSessionWithPatience({ apiUrl, refreshToken });
   const message = explainCheck(check);
 
   if (check.status !== "ok") {

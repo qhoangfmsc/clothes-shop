@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { delay, http, HttpResponse } from "msw";
 import { afterEach, describe, expect, it } from "vitest";
-import { checkSession, explainCheck, loadE2EEnv, maskEmail, readJwtExp } from "@/tests/_support/e2e-session";
+import type { SessionCheck } from "@/tests/_support/e2e-session";
+import { checkSession, checkSessionWithPatience, explainCheck, loadE2EEnv, maskEmail, readJwtExp } from "@/tests/_support/e2e-session";
 import { API } from "@/tests/_support/api";
 import { server } from "@/tests/_support/msw-server";
 
@@ -146,5 +147,52 @@ describe("loadE2EEnv", () => {
 
   it("prefers E2E_API_URL", () => {
     expect(loadE2EEnv(project({ ".env.e2e.local": "E2E_API_URL=https://test-api.example.com\n" }))).toEqual({ apiUrl: "https://test-api.example.com" });
+  });
+});
+
+function scripted(results: SessionCheck[]) {
+  const sleeps: number[] = [];
+  let calls = 0;
+  return {
+    sleeps,
+    calls: () => calls,
+    patience: {
+      check: (async () => results[Math.min(calls++, results.length - 1)]) as typeof checkSession,
+      sleep: async (ms: number) => void sleeps.push(ms),
+    },
+  };
+}
+const OPTIONS = { apiUrl: "https://api.test", refreshToken: "t" };
+const UNREACHABLE: SessionCheck = { status: "unreachable", reason: "timeout" };
+const OK: SessionCheck = { status: "ok", accessToken: "a", user: { email: "a@b.c", name: null, role: "user" }, expiresAt: null, daysLeft: null, warn: false };
+
+describe("GATE-13 checkSessionWithPatience retries only an API that does not answer", () => {
+  it("unreachable twice, then ok: returns ok after waiting between the tries", async () => {
+    const s = scripted([UNREACHABLE, UNREACHABLE, OK]);
+
+    expect(await checkSessionWithPatience(OPTIONS, { ...s.patience, pauseMs: 10_000 })).toBe(OK);
+    expect(s.calls()).toBe(3);
+    expect(s.sleeps).toEqual([10_000, 10_000]);
+  });
+
+  it.each([{ status: "expired", expiredAt: new Date(0) }, { status: "rejected", httpStatus: 401 }, { status: "missing" }] as SessionCheck[])(
+    "%o is answered at once, with no retry",
+    async (answer) => {
+      const s = scripted([answer, OK]);
+
+      expect(await checkSessionWithPatience(OPTIONS, s.patience)).toBe(answer);
+      expect(s.calls()).toBe(1);
+      expect(s.sleeps).toEqual([]);
+    }
+  );
+});
+
+describe("GATE-13E checkSessionWithPatience gives up on an API that never answers", () => {
+  it("unreachable on every try: returns unreachable after exactly three tries and two pauses", async () => {
+    const s = scripted([UNREACHABLE]);
+
+    expect(await checkSessionWithPatience(OPTIONS, s.patience)).toBe(UNREACHABLE);
+    expect(s.calls()).toBe(3);
+    expect(s.sleeps).toHaveLength(2);
   });
 });

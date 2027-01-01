@@ -1,4 +1,7 @@
 import type { FullConfig } from "@playwright/test";
+import { wakeApi } from "./api-wake";
+import { loadE2EEnv } from "./e2e-session";
+import { bypassFetch } from "./vercel-bypass";
 
 export const WARM_UP_PATHS = ["/vi", "/en", "/vi/shop", "/vi/login", "/vi/cart", "/vi/orders", "/vi/wishlist", "/vi/account"];
 
@@ -14,5 +17,12 @@ export async function warmUp(baseURL: string, get: typeof fetch = fetch) {
 }
 
 export default async function globalSetup(config: FullConfig) {
-  await warmUp(config.projects[0]?.use.baseURL ?? "http://localhost:3000");
+  const baseURL = config.projects[0]?.use.baseURL ?? "http://localhost:3000";
+  const { apiUrl } = loadE2EEnv();
+  if (process.env.E2E_BASE_URL && apiUrl) {
+    const { awake, attempts } = await wakeApi(apiUrl);
+    if (!awake) console.warn(`\n[e2e] API ${new URL(apiUrl).host} did not answer after ${attempts} tries; the tests will report it.\n`);
+    else if (attempts > 1) console.log(`[e2e] API ${new URL(apiUrl).host} woke up after ${attempts} tries`);
+  }
+  await warmUp(baseURL, bypassFetch(process.env.E2E_VERCEL_BYPASS ?? "", baseURL));
 }
