@@ -1,6 +1,6 @@
 # Tooling, cấu hình & triển khai — Tech spec
 
-> **Nhóm:** Platform · **Cập nhật:** 2026-12-18 · **Trạng thái:** Implemented
+> **Nhóm:** Platform · **Cập nhật:** 2027-01-01 · **Trạng thái:** Implemented
 > **Doc:** [platform/dev-tooling](../../docs/platform/dev-tooling.md) · **Test:** `tests/platform/dev-tooling/`
 
 ## 1. Bối cảnh & mục tiêu
@@ -60,6 +60,10 @@
 
 **Làm nóng trước khi chạy E2E.** `tests/_support/warm-up.ts` là `globalSetup` của Playwright: sau khi server sẵn sàng, mở lần lượt (không song song) tám trang công khai và private (`/vi`, `/en`, `/vi/shop`, `/vi/login`, `/vi/cart`, `/vi/orders`, `/vi/wishlist`, `/vi/account`). Khi `.next` còn lạnh, `next dev` biên dịch nhiều trang private cùng lúc sẽ đọc phải file JSON đang được ghi dở (`SyntaxError: Unexpected non-whitespace character after JSON`) và trả 500 cho cả smoke test. Trang không mở được thì bỏ qua, để chính test báo server không chạy.
 
+**API "ngủ đông" (cold start).** Khi `E2E_BASE_URL` được đặt (site đã deploy), `globalSetup` gọi `wakeApi(apiUrl)` (`tests/_support/api-wake.ts`) trước khi làm nóng trang: thử `GET <api>/` mỗi 5 s (mỗi lần tối đa 20 s), tối đa 120 s; **bất kỳ phản hồi HTTP nào** (kể cả 404) nghĩa là API đã dậy. Không dậy kịp thì chỉ in cảnh báo, không throw: các test chưa đăng nhập tự báo lỗi của chúng. `setup` kiểm token bằng `checkSessionWithPatience` (`e2e-session.ts`): gặp `unreachable` thì thử lại tối đa 3 lần, cách nhau 10 s; các trạng thái khác (`expired`, `rejected`, `ok`) trả ngay. API vẫn không trả lời sau chừng đó thì `setup` fail như cũ (không che sự cố thật bằng cách cho qua).
+
+**Chạy e2e trên Vercel Preview của PR (tùy chọn).** Preview bị Vercel chặn bằng SSO; khóa "Protection Bypass for Automation" cho phép đi qua khi gửi header `x-vercel-protection-bypass`. Biến `E2E_VERCEL_BYPASS` (secret `VERCEL_AUTOMATION_BYPASS_SECRET` trong CI) bật hai việc: fixture `context` của `tests/_support/e2e.ts` gắn header **chỉ cho request tới origin của `baseURL`** (request sang API khác origin không bị thêm header nên không gây preflight CORS), và `warm-up.ts` gắn header khi làm nóng. Trong CI, khi là pull request và có secret, job e2e lấy URL Preview bằng `scripts/vercel-preview-url.mjs <sha> <owner/repo>` (chờ tối đa 10 phút bản `Preview` thành công của commit đó); không có secret hoặc không tìm thấy Preview thì dùng `vars.E2E_BASE_URL` (production) như trước và in cảnh báo. Không đặt `E2E_VERCEL_BYPASS` thì hành vi không đổi.
+
 **`yarn test:mutants <module>`**: đọc `tests/<module>/mutants.json` (`name`, `file`, `find`, `replace`), áp từng đột biến lên file thật, chạy test của module, **khôi phục file** (cả khi Ctrl-C hoặc lỗi), báo số test đỏ cho từng đột biến. Một đột biến *bị bắt* khi có ít nhất một test đỏ. `find` không còn khớp, hoặc thay thế không đổi gì, là lỗi to chứ không phải "sống sót". Thoát 1 nếu còn đột biến sống sót hoặc danh sách rỗng.
 
 **Gốc dự án của các CLI.** `scripts/gate-env.mjs` xuất `ROOT` (biến `GATE_ROOT`, mặc định thư mục cha của `scripts/`), bản đồ module (đọc từ `GATE_MODULES` nếu có, mặc định `scripts/modules.mjs`) và `ownerOf(file)` (đường dẫn dài nhất thắng). Mọi CLI (`check-docs`, `check-quality`, `check-conventions`, `test-progress`, `test-mutants`, `i18n`) dùng nó, nên chạy được trên một dự án giả.
@@ -111,6 +115,10 @@ tests/_support/{identities,messages,navigation,render}.tsx ◄── mọi tests
 | **Một chỗ cho quyền sở hữu** (`gate-env.ownerOf`) | Ba CLI từng chép riêng cùng một hàm | Giữ ba bản chép |
 | **So sánh cây cú pháp đã bỏ comment** để nhận ra thay đổi chỉ có comment | Rút gọn comment không đổi hành vi nên không đáng buộc doc, spec và test của từng module; so cây cú pháp thì đổi kiểu hay đổi code vẫn bị bắt | Cờ miễn trừ trong spec (module chưa có spec thì không có chỗ ghi); so văn bản đã xoá comment bằng regex (sai với chuỗi và regex literal); `ts.transpileModule` (xoá kiểu nên bỏ sót thay đổi kiểu) |
 | **Làm nóng tuần tự ở `globalSetup`** thay vì thử lại hoặc giảm số worker | Gốc lỗi là biên dịch lạnh song song, nên tránh nó thay vì che bằng retry; chi phí vài giây một lần, không đổi test nào | `retries` (che lỗi thật bằng lần chạy lại), `workers: 1` (chậm cả bộ test), một test setup riêng (chỉ một project phụ thuộc vào nó) |
+| **Chờ API dậy rồi mới test** (`wakeApi`) và **thử lại có giới hạn** chỉ cho `unreachable` | API ngủ đông làm request đầu tiên mất cả phút; chờ có trần (120 s) hấp thụ đúng chuyện đó mà không sửa test nào. Hết trần vẫn fail: một API im lặng cả hai phút là sự cố thật, cho qua sẽ báo xanh giả | Tăng `timeoutMs` lên rất lớn (test chậm mọi lúc), `retries` của Playwright (che lỗi thật), bỏ qua luồng đã đăng nhập khi API im (xanh giả) |
+| **Tiêm `get`, `sleep`, `now`** vào `wakeApi` và `checkSessionWithPatience` | Test chạy tức thì, không chờ thật, không mock module | `vi.useFakeTimers` (gắn chặt vào cài đặt) |
+| **Header bypass chỉ ở route của origin site** (không dùng `extraHTTPHeaders`) | `extraHTTPHeaders` gắn vào mọi request, kể cả tới API khác origin, làm trình duyệt gửi preflight với header lạ và API từ chối | `extraHTTPHeaders` toàn cục; tham số query `?x-vercel-protection-bypass=` (lộ secret vào URL và log) |
+| **Chọn URL Preview bằng hàm thuần `previewUrlFrom`** (lõi) + vỏ gọi `gh` | Luật "bản Preview mới nhất đã thành công" test được không cần mạng | Dùng action bên thứ ba (thêm phụ thuộc chuỗi cung ứng) |
 | **Functional core** (`quality-lib`, `progress-lib`) | Luật kiểm tra test được không cần dựng cây thư mục | Đọc file lẫn trong luật |
 
 ### Kiến trúc
@@ -165,6 +173,14 @@ Tiếng Anh cho code, thông báo lỗi của script và comment; spec và tài 
 | GATE-10E | Đổi code, kiểu, chuỗi, JSX, import; file mới; file xoá; file không phải mã TypeScript vẫn bị coi là thay đổi thật và gate vẫn đỏ | lỗi | — | integration | `tests/platform/dev-tooling/comment-lib.test.ts`, `tests/platform/dev-tooling/docs-cli.test.ts`, `tests/platform/dev-tooling/quality-cli.test.ts` |
 | GATE-11 | Làm nóng: mở đủ tám trang theo đúng thứ tự, từng trang một, từ địa chỉ gốc được cấu hình | đúng | — | unit | `tests/platform/dev-tooling/warm-up.test.ts` |
 | GATE-11E | Làm nóng: một trang lỗi mạng hoặc trả 500 không làm dừng, các trang sau vẫn được mở | lỗi | — | unit | `tests/platform/dev-tooling/warm-up.test.ts` |
+| GATE-12 | `wakeApi`: API trả lời ở lần thử thứ ba (hai lần đầu lỗi mạng) thì dừng chờ và báo đã dậy cùng số lần thử | đúng | — | unit | `tests/platform/dev-tooling/api-wake.test.ts` |
+| GATE-12E | `wakeApi`: không bao giờ trả lời thì dừng đúng ở trần thời gian, báo chưa dậy, không throw; HTTP 404 vẫn tính là đã dậy | lỗi | — | unit | `tests/platform/dev-tooling/api-wake.test.ts` |
+| GATE-13 | `checkSessionWithPatience`: `unreachable` hai lần rồi `ok` thì trả `ok`; `expired` và `rejected` trả ngay, không thử lại | đúng | — | unit | `tests/platform/dev-tooling/e2e-session.test.ts` |
+| GATE-13E | `checkSessionWithPatience`: `unreachable` ở cả ba lần thì trả `unreachable` (đúng số lần thử, có nghỉ giữa các lần) | lỗi | — | unit | `tests/platform/dev-tooling/e2e-session.test.ts` |
+| GATE-14 | Header bypass: có secret thì chỉ gắn cho request cùng origin với site, request tới origin khác giữ nguyên; không secret thì không gắn gì | đúng | — | unit | `tests/platform/dev-tooling/vercel-bypass.test.ts` |
+| GATE-14E | Header bypass: `fetch` làm nóng gắn header khi có secret, không gắn khi secret rỗng | lỗi | — | unit | `tests/platform/dev-tooling/vercel-bypass.test.ts` |
+| GATE-15 | `previewUrlFrom`: chọn URL của bản `Preview` đã thành công mới nhất, bỏ bản đang chạy, bản lỗi và môi trường khác; bỏ dấu `/` cuối | đúng | — | unit | `tests/platform/dev-tooling/preview-url.test.ts` |
+| GATE-15E | `previewUrlFrom`: chưa có bản thành công nào thì trả `null` | lỗi | — | unit | `tests/platform/dev-tooling/preview-url.test.ts` |
 | QG-13 | Khung render: mỗi lần render có store riêng (state ban đầu được áp, hai lần render không chia sẻ state) và bộ nhớ đệm SWR riêng, thay đổi giỏ được ghi vào `localStorage`, `result.store` là store component đang dùng | đúng | khách | component | `tests/platform/dev-tooling/harness-store.test.tsx` |
 | QG-14 | `navigation.searchParams` / `params` đến được `useSearchParams` / `useParams`, `notFound()` ném lỗi, và `reset()` trả về trạng thái sạch sau mỗi test | đúng | — | component | `tests/platform/dev-tooling/harness-store.test.tsx` |
 | QG-14E | Component dùng `useSearchParams` mà test không đặt gì thì thấy query rỗng (không lỗi); `redirect` ghi lại đích rồi ném | lỗi | — | component | `tests/platform/dev-tooling/harness-store.test.tsx` |
@@ -191,6 +207,9 @@ Các CLI (cổng và công cụ) được test bằng cách chạy chúng thật
 | `--changed` tính cả file cấu hình (`vitest.config.mts`, `playwright.config.ts`) là code của `platform/dev-tooling` | Đổi cấu hình test mà không đụng spec thì gate đỏ | Cố ý: cấu hình công cụ cũng là thiết kế |
 | E2E trên API thật làm bẩn dữ liệu | Mặc định chỉ đọc; ghi cần `E2E_ALLOW_WRITES=1` | Dọn tay theo tiền tố `e2e-` |
 | Token E2E hết hạn hoặc lộ | `setup` báo bằng câu rõ ràng; file token và `.auth/` nằm trong `.gitignore`; token không in ra | Lấy token mới, khóa tài khoản test |
+| Preview gọi API mà API không cho origin `*.vercel.app` (CORS), hoặc Preview trỏ API khác | E2E trên Preview đỏ với lỗi mạng ở trang dùng API | Xóa secret `VERCEL_AUTOMATION_BYPASS_SECRET` để quay về chạy trên production |
+| Secret bypass lộ | Chỉ nằm trong secret của GitHub, gắn bằng header (không vào URL hay log) | Tạo lại khóa trong Vercel, cập nhật secret |
+| API ngủ đông quá 120 s | `wakeApi` cảnh báo; `setup` fail với lý do `unreachable` | Đánh thức API (mở trang bất kỳ), chạy lại job |
 | Điều hướng giả toàn cục che lỗi tích hợp router thật | E2E phủ điều hướng thật | Test cần router thật dùng `vi.unmock` ở file đó |
 | Phiên bản công cụ đổi API (MSW 3: `onUnhandledFrame`) | Test chứng minh request thiếu handler làm test đỏ | Ghim phiên bản, đọc `.d.ts` khi nâng |
 
@@ -236,3 +255,4 @@ Thay đổi nhìn thấy được: `yarn build` kiểm thêm ma trận và kế 
 - 2026-12-18 · `ci.yml` dùng `actions/checkout`, `actions/setup-node`, `actions/upload-artifact` bản v7 (v4 chạy bằng Node 20 đã bị GitHub cảnh báo ngừng hỗ trợ); quy trình `/deploy` dùng `gh` (xem log lỗi thật trước khi kết luận, merge commit, chỉ merge khi mọi job Actions xanh, `main` đỏ thì sửa trước). no-test: chỉ đổi phiên bản action trong workflow và tài liệu hướng dẫn, CI chạy lại là kiểm chứng.
 - 2026-12-18 · `.env.e2e.example` chứa một refresh token thật (từ commit 7d9a995, 2026-10-22); đã để trống. Token đã hết hạn ngày 2026-11-21 nên không còn dùng được. no-test: chỉ đổi file mẫu, không có mã chạy.
 - 2026-12-18 · `checkSession` (E2E) gives the refresh call a time limit (15 s, `timeoutMs`): a slow or hanging API now ends as `unreachable` with the reason instead of the setup test dying at 30 s without a message (seen on CI: the first run with the secret timed out). Test added in `e2e-session.test.ts`.
+- 2027-01-01 · E2E chịu được API ngủ đông (`wakeApi`, `checkSessionWithPatience`) và có thể chạy trên Vercel Preview của PR bằng khóa bypass (`E2E_VERCEL_BYPASS`, `scripts/vercel-preview-url.mjs`). Mặc định không đổi: không có secret thì vẫn test site production. Thêm GATE-12…GATE-15.

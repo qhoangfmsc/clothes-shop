@@ -49,10 +49,26 @@ jobs:
           cache: yarn
       - run: yarn install --frozen-lockfile
       - run: npx playwright install --with-deps chromium
+      - name: Choose the site to test
+        id: site
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BYPASS: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+          PRODUCTION_URL: ${{ vars.E2E_BASE_URL }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          url="$PRODUCTION_URL"
+          if [ -n "$HEAD_SHA" ] && [ -n "$BYPASS" ]; then
+            if preview=$(node scripts/vercel-preview-url.mjs "$HEAD_SHA" "$REPOSITORY"); then url="$preview"; else echo "::warning::No Vercel Preview found; testing the production site"; fi
+          fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "Testing $url"
       - run: yarn test:e2e
         env:
-          E2E_BASE_URL: ${{ vars.E2E_BASE_URL }}
+          E2E_BASE_URL: ${{ steps.site.outputs.url }}
           E2E_API_URL: ${{ vars.E2E_API_URL }}
+          E2E_VERCEL_BYPASS: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
           # Writes stay off here. Turn on E2E_ALLOW_WRITES only for a workflow that targets non-production data.
           E2E_REFRESH_TOKEN: ${{ secrets.E2E_REFRESH_TOKEN }}
       - uses: actions/upload-artifact@v7
