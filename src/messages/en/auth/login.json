@@ -31,6 +31,10 @@
       "title": "Invalid link",
       "message": "Please start again from the app."
     },
+    "expired": {
+      "title": "Link expired",
+      "message": "Please start again from the app."
+    },
     "denied": "This account has no admin access. Choose another account."
   },
   "twoFactor": {

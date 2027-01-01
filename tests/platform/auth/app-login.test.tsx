@@ -12,7 +12,7 @@ import { navigation } from "@/tests/_support/navigation";
 import { server } from "@/tests/_support/msw-server";
 import { renderApp } from "@/tests/_support/render";
 
-/* /app-login: the page the admin desktop app opens in the browser (specs/platform/auth.md, flows APP-3 … APP-11).
+/* /app-login: the page the admin desktop app opens in the browser (specs/platform/auth.md, flows APP-3 … APP-14).
    It always goes through Google's account chooser, then hands the new refresh token to http://127.0.0.1:<port>/callback;
    here that move is recorded, not performed. */
 
@@ -39,9 +39,23 @@ function recordLocation() {
   return { calls, restore: () => Object.defineProperty(window, "location", { configurable: true, value: original }) };
 }
 
+/* What the page asked the BE to claim; by default the BE accepts */
+let claims: { token: string | null; body: unknown }[] = [];
+const claimReplies = (reply: () => Response) =>
+  server.use(
+    http.post(`${API}/api/auth/app-login/claim`, async ({ request }) => {
+      claims.push({ token: request.headers.get("authorization"), body: await request.json() });
+      return reply();
+    })
+  );
+const claimAccepted = () => new HttpResponse(null, { status: 204 });
+const claimRefused = (status: number, errorCode?: number) => () => HttpResponse.json({ message: "no", errorCode }, { status });
+
 let where: ReturnType<typeof recordLocation>;
 beforeEach(() => {
   where = recordLocation();
+  claims = [];
+  claimReplies(claimAccepted);
 });
 afterEach(() => where.restore());
 
@@ -169,6 +183,62 @@ describe("APP-11 the admin's email code, for an admin (admin đủ quyền)", ()
   });
 });
 
+describe("APP-12 the state is claimed before anything leaves, for an admin (admin đủ quyền)", () => {
+  it("sends the state with the new session, once, then hands over", async () => {
+    open();
+    await renderApp(<AppLoginContent />);
+
+    await signInWithGoogle(signedInAs("adminFull", "r-claimed"));
+
+    await waitFor(() => expect(where.calls.replace).toEqual([CALLBACK("r-claimed")]));
+    expect(claims).toEqual([{ token: "Bearer a1", body: { state: STATE } }]);
+  });
+
+  it("hands nothing over while the BE has not answered", async () => {
+    open();
+    await renderApp(<AppLoginContent />);
+    server.use(http.post(`${API}/api/auth/app-login/claim`, () => new Promise<never>(() => {})));
+
+    await signInWithGoogle(signedInAs("adminFull"));
+
+    expect(await screen.findByText(msg("auth.login.app.handing"))).toBeInTheDocument();
+    expect(where.calls.replace).toEqual([]);
+  });
+});
+
+describe("APP-13 a state the BE refuses (typed, used or expired), for an admin (admin đủ quyền)", () => {
+  it("says the link is over, offers nothing and hands nothing over", async () => {
+    open();
+    await renderApp(<AppLoginContent />);
+    claimReplies(claimRefused(400, 2230));
+
+    await signInWithGoogle(signedInAs("adminFull"));
+
+    expect(await screen.findByRole("heading", { name: msg("auth.login.app.expired.title") })).toBeInTheDocument();
+    expect(screen.queryAllByRole("button")).toHaveLength(0);
+    expect(where.calls.replace).toEqual([]);
+    expect(where.calls.assign).toEqual([]);
+  });
+});
+
+describe("APP-14 the claim fails for another reason, for an admin (admin đủ quyền)", () => {
+  it("hands nothing over and lets the admin try again", async () => {
+    open();
+    await renderApp(<AppLoginContent />);
+    claimReplies(claimRefused(500));
+
+    await signInWithGoogle(signedInAs("adminFull"));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(msg("auth.login.app.failed"));
+    expect(where.calls.replace).toEqual([]);
+
+    claimReplies(claimAccepted);
+    await signInWithGoogle(signedInAs("adminFull", "r-retry"));
+
+    await waitFor(() => expect(where.calls.replace).toEqual([CALLBACK("r-retry")]));
+  });
+});
+
 describe("APP-5 an account without admin rights (user) signs in on the page", () => {
   it("is told so, nothing is handed over, and Google stays available to pick another account", async () => {
     open();
@@ -179,6 +249,7 @@ describe("APP-5 an account without admin rights (user) signs in on the page", ()
     expect(await screen.findByRole("alert")).toHaveTextContent(msg("auth.login.app.denied"));
     expect(where.calls.replace).toEqual([]);
     expect(where.calls.assign).toEqual([]);
+    expect(claims).toEqual([]);
     expect(googleButton()).toBeEnabled();
   });
 

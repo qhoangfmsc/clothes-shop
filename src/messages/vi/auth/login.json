@@ -31,6 +31,10 @@
       "title": "Liên kết không hợp lệ",
       "message": "Hãy mở lại từ ứng dụng."
     },
+    "expired": {
+      "title": "Liên kết đã hết hạn",
+      "message": "Hãy mở lại từ ứng dụng."
+    },
     "denied": "Tài khoản này không có quyền quản trị. Hãy chọn tài khoản khác."
   },
   "twoFactor": {

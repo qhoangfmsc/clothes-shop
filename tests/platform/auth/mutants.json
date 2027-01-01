@@ -255,6 +255,33 @@
     ]
   },
   {
+    "name": "app-login: leaves without claiming the state",
+    "file": "src/app/[locale]/(auth)/app-login/AppLoginContent.tsx",
+    "find": "claimAppLogin(params.state).then(",
+    "replace": "Promise.resolve().then(",
+    "tests": [
+      "tests/platform/auth/app-login.test.tsx"
+    ]
+  },
+  {
+    "name": "app-login: a refused claim is treated as accepted",
+    "file": "src/app/[locale]/(auth)/app-login/_common/claim.ts",
+    "find": "if (!res.ok) throw await toApiError(res);",
+    "replace": "",
+    "tests": [
+      "tests/platform/auth/app-login.test.tsx"
+    ]
+  },
+  {
+    "name": "app-login: a refused state looks like any other failure",
+    "file": "src/app/[locale]/(auth)/app-login/AppLoginContent.tsx",
+    "find": "error.errorCode === STATE_REFUSED ? \"expired\" : \"failed\"",
+    "replace": "error.errorCode === 0 ? \"expired\" : \"failed\"",
+    "tests": [
+      "tests/platform/auth/app-login.test.tsx"
+    ]
+  },
+  {
     "name": "app-login: leaves without a refresh token",
     "file": "src/app/[locale]/(auth)/app-login/AppLoginContent.tsx",
     "find": "      if (!refreshToken) {\n        setProblem(\"failed\");\n        return;\n      }\n",
