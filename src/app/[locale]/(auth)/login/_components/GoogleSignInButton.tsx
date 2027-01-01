@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useRouter } from "@/src/i18n/navigation";
 import { motion } from "framer-motion";
 import { useTranslations } from "next-intl";
@@ -8,6 +8,8 @@ import { useErrorMessage } from "@/src/i18n/use-error-message";
 import { useGoogleLogin } from "@react-oauth/google";
 import { readLastGoogleEmail, readLastPage, useAuth, type AuthUser } from "@/src/contexts/auth-context";
 import Checkbox from "@/src/app/[locale]/_components/Checkbox";
+import { isRateLimitedWithoutCode, newPending, readPending, savePending, type PendingChallenge } from "@/src/lib/two-factor";
+import TwoFactorStep from "./TwoFactorStep";
 
 const CONSENT_LINK_CLASS =
   "text-[var(--text-heading)] underline underline-offset-2 transition-colors duration-150 hover:text-[var(--accent-primary)] motion-reduce:transition-none";
@@ -43,8 +45,8 @@ interface GoogleSignInButtonProps {
   requireConsent?: boolean;
   /** Always show Google's account chooser (no remembered account is pre-selected), so the visitor sees and picks the account. */
   selectAccount?: boolean;
-  /** Called once, after a successful sign-in has stored the session, with the account the API signed in. */
-  onSignedIn?: (user: AuthUser | null) => void;
+  /** Called once, after a successful sign-in has stored the session (for an admin: after the email code), with the account the API signed in. */
+  onSignedIn?: (user: AuthUser) => void;
 }
 
 export default function GoogleSignInButton({ redirectAfterLogin = false, requireConsent = true, selectAccount = false, onSignedIn }: GoogleSignInButtonProps) {
@@ -61,6 +63,14 @@ export default function GoogleSignInButton({ redirectAfterLogin = false, require
   /* Read once, on the first render: useGoogleLogin hands its options to Google only when the client
      is created, so a value that arrives later would be ignored. */
   const [lastEmail] = useState(readLastGoogleEmail);
+  /* An admin's email code still to be entered; kept in the tab so a reload does not lose it */
+  const [challenge, setChallenge] = useState<PendingChallenge | null>(null);
+  useEffect(() => setChallenge(readPending(Date.now())), []);
+
+  const signedIn = (user: AuthUser) => {
+    onSignedIn?.(user);
+    if (redirectAfterLogin) router.push(readLastPage() ?? "/");
+  };
 
   // authorization_code flow: Google popup → auth code → exchanged client-side for an access_token → user info goes to the BE.
   const googleLogin = useGoogleLogin({
@@ -70,11 +80,16 @@ export default function GoogleSignInButton({ redirectAfterLogin = false, require
       setError(null);
       try {
         // Send the authorization code to BE for exchange
-        const user = await login(codeResponse.code);
-        onSignedIn?.(user);
-        if (redirectAfterLogin) router.push(readLastPage() ?? "/");
+        const result = await login(codeResponse.code);
+        if (result.status === "mfa") {
+          const pending = newPending(result.challenge, Date.now());
+          savePending(pending);
+          setChallenge(pending);
+          return;
+        }
+        signedIn(result.user);
       } catch (err) {
-        setError(toErrorMessage(err, t("failed")));
+        setError(isRateLimitedWithoutCode(err) ? t("rateLimited") : toErrorMessage(err, t("failed")));
       } finally {
         setIsLoading(false);
       }
@@ -87,6 +102,22 @@ export default function GoogleSignInButton({ redirectAfterLogin = false, require
     hint: selectAccount ? undefined : lastEmail,
     select_account: selectAccount || undefined,
   });
+
+  if (challenge) {
+    return (
+      <TwoFactorStep
+        challenge={challenge}
+        onVerified={(user) => {
+          setChallenge(null);
+          signedIn(user);
+        }}
+        onRestart={(reason) => {
+          setChallenge(null);
+          setError(reason);
+        }}
+      />
+    );
+  }
 
   return (
     <div style={{ width: "100%", display: "flex", flexDirection: "column", alignItems: "center", gap: "var(--space-2)" }}>

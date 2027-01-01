@@ -12,7 +12,8 @@
     "continue": "Tiếp tục với Google",
     "signingIn": "Đang đăng nhập...",
     "failed": "Đăng nhập thất bại. Vui lòng thử lại.",
-    "cancelled": "Đăng nhập Google đã bị hủy hoặc thất bại."
+    "cancelled": "Đăng nhập Google đã bị hủy hoặc thất bại.",
+    "rateLimited": "Bạn thao tác quá nhiều. Vui lòng thử lại sau ít phút."
   },
   "consent": {
     "label": "Tôi đã đọc và đồng ý với <terms>Điều khoản sử dụng</terms> và <privacy>Chính sách bảo mật</privacy>.",
@@ -31,5 +32,22 @@
       "message": "Hãy mở lại từ ứng dụng."
     },
     "denied": "Tài khoản này không có quyền quản trị. Hãy chọn tài khoản khác."
+  },
+  "twoFactor": {
+    "title": "Xác nhận đăng nhập",
+    "instruction": "Nhập mã 6 số đã gửi tới {email}.",
+    "codeLabel": "Mã xác nhận 6 số",
+    "submit": "Xác nhận",
+    "verifying": "Đang xác nhận...",
+    "expiresIn": "Mã hết hạn sau {time}",
+    "expired": "Mã đã hết hạn. Hãy gửi lại mã mới.",
+    "resend": "Gửi lại mã",
+    "resendIn": "Gửi lại sau {seconds} giây",
+    "resending": "Đang gửi...",
+    "resendsLeft": "Còn {count} lần gửi lại",
+    "resent": "Đã gửi mã mới. Mã cũ không còn dùng được.",
+    "back": "Quay lại đăng nhập",
+    "rateLimited": "Bạn thao tác quá nhiều. Vui lòng thử lại sau ít phút.",
+    "failed": "Chưa xác nhận được. Vui lòng thử lại."
   }
 }

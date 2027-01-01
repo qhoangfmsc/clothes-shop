@@ -90,7 +90,7 @@ interface SessionRequestOptions {
   authenticated?: boolean;
 }
 
-/** Runs `send` with the stored token; on a 401 refreshes once and retries once, else expires the session. */
+/** Runs `send` with the stored token; on a 401 refreshes once and retries once. No refresh, or a token refused even after a refresh, expires the session. */
 export async function requestWithSession(
   send: (token: string | null) => Promise<Response>,
   { authenticated = true }: SessionRequestOptions = {}
@@ -103,7 +103,12 @@ export async function requestWithSession(
     expireSession();
     throw new ApiError("", 401);
   }
-  return send(token);
+  const retry = await send(token);
+  if (retry.status === 401) {
+    expireSession();
+    throw new ApiError("", 401);
+  }
+  return retry;
 }
 
 /* ── Sign-out ── */

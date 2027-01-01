@@ -47,12 +47,12 @@ describe("PERM-2 customer (user)", () => {
     expect(canAccessAdmin(user)).toBe(false);
   });
 
-  it("with explicit permissions is limited to them and can enter the admin area (staff account)", () => {
+  it("with explicit permissions is limited to them but still cannot enter the admin area (it needs the admin role)", () => {
     const staff = { ...user!, permissions: [PERMISSIONS.PRODUCT_VIEW] };
 
     expect(hasPermission(staff, PERMISSIONS.PRODUCT_VIEW)).toBe(true);
     expect(hasPermission(staff, PERMISSIONS.PRODUCT_DELETE)).toBe(false);
-    expect(canAccessAdmin(staff)).toBe(true);
+    expect(canAccessAdmin(staff)).toBe(false);
     expect(hasRole(staff, "admin")).toBe(false);
   });
 });
@@ -101,6 +101,17 @@ describe("PERM-4 admin with some permissions (admin thiếu quyền)", () => {
   });
 });
 
+describe("PERM-6 the admin area needs the admin role, for a customer (user)", () => {
+  it("a customer holding every permission is still refused, an admin is not", () => {
+    const everything = { ...user!, permissions: ALL };
+
+    expect(ALL.every((p) => hasPermission(everything, p))).toBe(true);
+    expect(canAccessAdmin(everything)).toBe(false);
+    expect(canAccessAdmin(adminFull)).toBe(true);
+    expect(canAccessAdmin(adminLimited)).toBe(true);
+  });
+});
+
 describe("PERM-5 unexpected input", () => {
   it("an unknown role gets nothing and no admin access", () => {
     const stranger = { role: "ghost" };
@@ -118,7 +129,7 @@ describe("PERM-5 unexpected input", () => {
     expect(canAccessAdmin({ ...adminFull!, status: "disabled" })).toBe(true);
   });
 
-  it("a user-level list naming an unknown permission grants admin access only through known ones", () => {
+  it("a user-level list naming an unknown permission grants nothing", () => {
     expect(canAccessAdmin({ role: "user", permissions: ["NOT_A_PERMISSION"] })).toBe(false);
   });
 });

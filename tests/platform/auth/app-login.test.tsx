@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AppLoginContent from "@/src/app/[locale]/(auth)/app-login/AppLoginContent";
+import { PERMISSIONS } from "@/src/lib/permissions";
 import { API, REFRESH_KEY } from "@/tests/_support/api";
 import { google } from "@/tests/_support/google";
 import { IDENTITIES, type IdentityName } from "@/tests/_support/identities";
@@ -11,7 +12,7 @@ import { navigation } from "@/tests/_support/navigation";
 import { server } from "@/tests/_support/msw-server";
 import { renderApp } from "@/tests/_support/render";
 
-/* /app-login: the page the admin desktop app opens in the browser (specs/platform/auth.md, flows APP-3 … APP-10).
+/* /app-login: the page the admin desktop app opens in the browser (specs/platform/auth.md, flows APP-3 … APP-11).
    It always goes through Google's account chooser, then hands the new refresh token to http://127.0.0.1:<port>/callback;
    here that move is recorded, not performed. */
 
@@ -114,13 +115,57 @@ describe("APP-4 an admin (admin đủ quyền) signs in on the page", () => {
 });
 
 describe("APP-4L a limited admin (admin thiếu quyền) signs in on the page", () => {
-  it("goes to the callback too: one permission is enough to use the app", async () => {
+  it("goes to the callback too: the admin role is enough to use the app", async () => {
     open();
     await renderApp(<AppLoginContent />);
 
     await signInWithGoogle(signedInAs("adminLimited", "r-staff"));
 
     await waitFor(() => expect(where.calls.replace).toEqual([CALLBACK("r-staff")]));
+  });
+});
+
+describe("APP-11 the admin's email code, for an admin (admin đủ quyền)", () => {
+  const challenge = () =>
+    HttpResponse.json(
+      { mfaRequired: true, challengeId: "c-1", email: "a***@example.com", expiresAt: new Date(Date.now() + 300_000).toISOString(), resendsLeft: 3 },
+      { status: 201 }
+    );
+  const codeBox = () => screen.findByRole("textbox", { name: msg("auth.login.twoFactor.codeLabel") });
+  const verifyReplies = (reply: () => Response) => server.use(http.post(`${API}/api/auth/2fa/verify`, reply));
+
+  it("asks for the six-digit code after Google and hands the token over only once it is confirmed", async () => {
+    open();
+    await renderApp(<AppLoginContent />);
+
+    await signInWithGoogle(challenge);
+    const box = await codeBox();
+
+    expect(where.calls.replace).toEqual([]); // nothing leaves before the code is right
+    expect(localStorage.getItem(REFRESH_KEY)).toBeNull();
+
+    verifyReplies(signedInAs("adminFull", "r-mfa"));
+    await userEvent.type(box, "012345");
+    await userEvent.click(screen.getByRole("button", { name: msg("auth.login.twoFactor.submit") }));
+
+    await waitFor(() => expect(where.calls.replace).toEqual([CALLBACK("r-mfa")]));
+    expect(screen.getByText(msg("auth.login.app.handing"))).toBeInTheDocument();
+  });
+
+  it("a wrong code hands nothing over and lets the admin type again", async () => {
+    open();
+    await renderApp(<AppLoginContent />);
+    await signInWithGoogle(challenge);
+    const box = await codeBox();
+
+    verifyReplies(() => HttpResponse.json({ message: "wrong", errorCode: 2220 }, { status: 401 }));
+    await userEvent.type(box, "111111");
+    await userEvent.click(screen.getByRole("button", { name: msg("auth.login.twoFactor.submit") }));
+
+    expect(await screen.findByText(msg("shared.errors.byCode.2220"))).toBeInTheDocument();
+    expect(where.calls.replace).toEqual([]);
+    expect(where.calls.assign).toEqual([]);
+    expect(localStorage.getItem(REFRESH_KEY)).toBeNull();
   });
 });
 
@@ -135,6 +180,16 @@ describe("APP-5 an account without admin rights (user) signs in on the page", ()
     expect(where.calls.replace).toEqual([]);
     expect(where.calls.assign).toEqual([]);
     expect(googleButton()).toBeEnabled();
+  });
+
+  it("a customer holding every permission is refused too: the admin role decides", async () => {
+    open();
+    await renderApp(<AppLoginContent />);
+
+    await signInWithGoogle(() => HttpResponse.json({ accessToken: "a1", refreshToken: "r-staff", user: { ...IDENTITIES.user, permissions: Object.values(PERMISSIONS) } }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(msg("auth.login.app.denied"));
+    expect(where.calls.replace).toEqual([]);
   });
 
   it("goes through once a better account is chosen", async () => {

@@ -56,6 +56,14 @@
     "1906": "Đánh giá vừa được người khác thay đổi. Dữ liệu đã được làm mới.",
     "1907": "Bạn không thể bấm hữu ích cho đánh giá của chính mình.",
     "1908": "Một trong các ảnh không còn hợp lệ. Vui lòng xóa và tải ảnh lên lại.",
-    "9001": "Bạn không có quyền thực hiện thao tác này."
+    "9001": "Bạn không có quyền thực hiện thao tác này.",
+    "2203": "Tài khoản này đã bị khóa. Vui lòng liên hệ quản trị viên.",
+    "2220": "Mã không đúng. Vui lòng kiểm tra lại và nhập lại.",
+    "2221": "Mã đã hết hạn hoặc không còn hiệu lực. Vui lòng đăng nhập lại.",
+    "2222": "Bạn đã nhập sai quá 5 lần. Vui lòng đăng nhập lại.",
+    "2223": "Bạn đã dùng hết số lần gửi lại mã. Vui lòng đăng nhập lại.",
+    "2224": "Bạn vừa gửi mã xong. Vui lòng chờ 60 giây rồi gửi lại.",
+    "2225": "Bạn đã đăng nhập quá nhiều lần trong một giờ. Vui lòng thử lại sau.",
+    "2301": "Chưa gửi được email chứa mã. Vui lòng thử lại sau ít phút."
   }
 }

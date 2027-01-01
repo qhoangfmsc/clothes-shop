@@ -1,6 +1,6 @@
 # Auth (phiên đăng nhập) — Tech spec
 
-> **Nhóm:** Platform · **Cập nhật:** 2026-12-30 · **Trạng thái:** Implemented
+> **Nhóm:** Platform · **Cập nhật:** 2027-01-01 · **Trạng thái:** Implemented
 > **Doc:** [platform/auth](../../docs/platform/auth.md) · **Test:** `tests/platform/auth/`
 
 ## 1. Bối cảnh & mục tiêu
@@ -31,6 +31,7 @@ Hậu quả: sửa lỗi refresh ở một nơi dễ quên nơi kia; hai bản d
 | `use-media-upload.ts` lấy token từ `session.ts` | Thêm refresh cho upload (hiện không có, giữ nguyên) |
 | Phủ test cả phần còn lại của module theo ma trận (guard, quyền, popup đăng nhập, mật khẩu hệ thống, đăng xuất, nút Google, màn chặn) | Đổi hành vi của các phần đó: chỉ khóa hành vi hiện tại bằng test. Các quan sát dưới mục 3 là *sự thật hiện tại*, không phải quyết định mới |
 | (2026-12-22) Trang `/app-login`: cho app admin (Electron, repo riêng) đăng nhập bằng trình duyệt rồi nhận refresh token qua `http://127.0.0.1:<port>/callback` | Tạo mã dùng một lần/PKCE (cần BE mới; BE giữ nguyên theo yêu cầu). Kiểm quyền admin ở trang này (app tự kiểm `canAccessAdmin`, BE kiểm từng API) |
+| (2027-01-01) Đăng nhập 2 bước cho admin (BE spec auth/0005): màn nhập mã 6 số (đếm ngược, gửi lại), khu quản trị chỉ cho `role === "admin"`, 401 sau refresh và refresh 2202 là hết phiên và về `/login` | 2FA cho khách, TOTP/passkey, màn xem nhật ký (BE chưa có API) |
 
 ## 3. Hợp đồng
 
@@ -39,7 +40,7 @@ Hành vi bất biến (mỗi dòng có test ở mục 6):
 - **Token**: access ở `localStorage["clothes_shop_access_token"]`, refresh ở `["clothes_shop_refresh_token"]`. Phía server (không có `window`) đọc trả `null`.
 - **Đăng xuất thu hồi token ở BE**: `logout()` xóa token và `user` ngay (không chờ mạng), rồi gọi `revokeSessionOnServer(access, refresh)` với hai token lấy *trước khi xóa*: `POST {API}/api/auth/logout` bằng `Bearer <access>` (BE tăng `tokenVersion`, đăng xuất mọi thiết bị, trả 200 `{ success: true }`). Access token đã hết hạn (401) và có refresh token thì làm mới bằng refresh token đó rồi gọi lại đúng một lần. Mọi lỗi (mất mạng, BE từ chối, không có token) đều bị nuốt: phía FE đã đăng xuất. Không phát `auth:session-expired` và không đụng `localStorage`.
 - **Gắn token**: request có phiên gửi `Authorization: Bearer <access>` khi có access token; không có thì không gửi header đó. `public: true` (chỉ `apiFetch`) không bao giờ gửi.
-- **401 → refresh → thử lại một lần**: chỉ khi request có phiên. Refresh = `POST {API}/api/auth/refresh` body `{ refreshToken }`; thành công lưu `accessToken` mới và thử lại đúng một lần với token đó; thử lại vẫn 401 thì lỗi `ApiError("API error: 401", 401)` như mọi lỗi khác.
+- **401 → refresh → thử lại một lần**: chỉ khi request có phiên. Refresh = `POST {API}/api/auth/refresh` body `{ refreshToken }`; thành công lưu `accessToken` mới và thử lại đúng một lần với token đó; thử lại vẫn 401 thì hết phiên như khi refresh không được (xóa token, phát event, `ApiError("", 401)`).
 - **Hết phiên**: refresh không thể (không có refresh token, `!res.ok`, lỗi mạng) → `clearTokens()` + phát `window` event `auth:session-expired` + ném `ApiError("", 401)`. `!res.ok` hay lỗi mạng khi refresh còn xóa token ngay trong lúc refresh.
 - **Dedupe**: các lần refresh chồng nhau dùng chung một request; xong thì cho phép refresh mới.
 - **`apiFetchStandalone`**: gắn token nếu có; 401 → refresh một lần rồi thử lại một lần (qua `requestWithSession`, như `authApi` và `apiFetch`); refresh thất bại thì xóa token và phát event hết phiên.
@@ -86,6 +87,31 @@ requestWithSession(
 ): Promise<Response>                         // đã xử lý 401 → refresh → thử lại / hết phiên
 ```
 
+**Đăng nhập 2 bước cho admin** (`src/lib/two-factor.ts`, `_components/TwoFactorStep.tsx`; BE spec auth/0005). `POST /api/auth/google` trả như cũ với khách; với admin trả `{ mfaRequired: true, challengeId, email (đã che), expiresAt, resendsLeft }` và **không** có token. Rồi:
+
+| Gọi | Vào | Ra |
+|---|---|---|
+| `POST /api/auth/2fa/verify` | `{ challengeId, code }`, `code` là chuỗi đúng 6 chữ số (giữ số 0 đầu) | `{ accessToken, refreshToken, user }`, lưu phiên như đăng nhập thường |
+| `POST /api/auth/2fa/resend` | `{ challengeId }` | `{ expiresAt, resendsLeft }`; mã cũ mất hiệu lực, số lần sai không đặt lại |
+
+Mã sống 5 phút, dùng một lần; gửi lại tối đa 3 lần, cách nhau ≥ 60 s, trong 15 phút kể từ lúc đăng nhập. Hành động theo mã lỗi (`twoFactorStep(error, { phase, expired })`):
+
+| HTTP / mã | Khi nào | FE làm (`kind`) |
+|---|---|---|
+| 401 / 2220 | Sai mã | `retry`: báo lỗi, xóa ô nhập, ở lại |
+| 401 / 2221 | Hết hạn hoặc phiên không còn | verify và đã quá `expiresAt`: `resend` (mời gửi lại, ở lại). Còn lại: `restart` (về đăng nhập) |
+| 401 / 2222 | Sai 5 lần | `restart` |
+| 429 / 2223 | Hết 3 lượt gửi lại | `restart` |
+| 429 / 2224 | Gửi lại trước 60 s | `cooldown`: đếm ngược 60 s, ở lại |
+| 429 / 2225 và 429 không mã | Quá nhiều lần | `later`: báo thử lại sau, ở lại |
+| 503 / 2301 | Không gửi được mail | `later`: báo thử lại, ở lại |
+| 403 / 2203 | Tài khoản bị khóa | `restart` kèm thông báo bị khóa |
+| 403 / 9001 | Không phải admin gọi API admin | khu quản trị không hiện (mục dưới) |
+
+Màn mã: email đã che do BE trả, đếm ngược `expiresAt` (`mm:ss`, về 0 thì "đã hết hạn" và khóa nút xác nhận), ô nhập chỉ nhận chữ số (tối đa 6, `inputMode="numeric"`, `autoComplete="one-time-code"`), nút gửi lại khóa 60 s sau mỗi lần gửi (kể từ lúc đăng nhập) và **ẩn** khi `resendsLeft = 0`, nút quay lại đăng nhập. Challenge được giữ ở `sessionStorage["clothes_shop_mfa_challenge"]` (`{ challengeId, email, expiresAt, resendsLeft, createdAt, resendAvailableAt }`) để tải lại trang không mất màn nhập mã; bị bỏ khi quá 15 phút kể từ `createdAt`, khi sai dạng, khi xác nhận xong và khi `restart`.
+
+**Khu quản trị và hết phiên.** `canAccessAdmin(user)` chỉ đúng khi `user.role === "admin"` (permission chỉ quyết định mục menu nào hiện). `requestWithSession`: 401 → refresh; refresh không được (kể cả BE trả 401 / 2202 với token thiếu claim 2FA) **hoặc** thử lại vẫn 401 → xóa phiên, phát `auth:session-expired`, ném `ApiError("", 401)`. `AdminGuard`: chưa đăng nhập (kể cả vừa hết phiên) → chuyển `/login`; đăng nhập nhưng không phải admin → khối từ chối.
+
 ## 4. Thiết kế
 
 ```
@@ -123,6 +149,14 @@ AuthProvider ──► getAccessToken / saveTokens / clearTokens      session.ts
 | **Chặn tài khoản không có quyền admin trước khi chuyển token** (`canAccessAdmin` trên user mà `login` trả về) | Tối thiểu hóa: một tài khoản không dùng được app thì không nhận refresh token 30 ngày ở cổng cục bộ, và người gõ tay link không đi xa hơn một trang đăng nhập thường. Không thay thế quyền ở BE | Không kiểm (app tự từ chối sau); chỉ kiểm ở app |
 | **Tái dùng `GoogleSignInButton`** thay vì viết luồng Google thứ hai, thêm ba prop có mặc định cũ: `requireConsent` (`true`), `selectAccount` (`false`), `onSignedIn(user)` | Một nơi duy nhất giữ lỗi và luồng popup; `/app-login` chỉ bật những khác biệt của nó (không tick điều khoản cho nhân viên, luôn chọn tài khoản, báo cho trang biết ai vừa đăng nhập). Mặc định giữ nguyên nên mọi chỗ cũ không đổi | Nút riêng cho `/app-login` (hai luồng Google lệch nhau); bỏ checkbox ở mọi nơi (đổi hành vi storefront) |
 | **Không hiện danh tính trên màn đăng nhập app** | Màn này có thể hiện trên máy dùng chung hay chiếu lên màn hình; email là dữ liệu cá nhân và không cần ở đây vì người dùng tự chọn tài khoản trên cửa sổ Google | Hiện email để người dùng thấy mình đang cho phép tài khoản nào (đã làm ở bản đầu, bỏ theo yêu cầu) |
+| **Bước nhập mã nằm trong `GoogleSignInButton`** (state `challenge`), không là trang riêng | Bốn nơi dùng nút (trang `/login`, popup, modal chặn trang riêng, `/app-login`) đều có bước mã mà không phải sửa từng nơi; admin gặp mã ngay chỗ đang đăng nhập; `onSignedIn` chỉ gọi sau khi có phiên thật | Trang `/login/verify` (mất vị trí modal, phải truyền state qua URL) |
+| **`login` trả kết quả phân biệt** (`signedIn` / `mfa`) và `AuthProvider` thêm `verifyTwoFactor` | Hai kết cục khác hẳn nhau nằm trong kiểu, không dựa vào `user === null`; việc lưu phiên vẫn ở một chỗ (`AuthProvider`); không bao giờ lưu `accessToken` undefined | Vẫn trả `AuthUser \| null` (phải đoán "null" là chờ mã hay lỗi) |
+| **Bảng mã lỗi → hành động là hàm thuần** `twoFactorStep` (`two-factor.ts`) | Bảng mười dòng của BE test từng dòng mà không dựng UI; thêm mã mới là thêm một dòng | `switch` rải trong component |
+| **Đếm ngược từ mốc tuyệt đối** (`expiresAt`, `resendAvailableAt`) và đọc `Date.now()` mỗi giây | Tab ngủ hay tải lại vẫn đúng, không trôi | Đếm lùi bằng biến số giây (trôi khi tab ngủ) |
+| **Hook `useNow` canh theo giây tròn** (chuỗi `setTimeout` nhắm tới giây kế tiếp), test thế bằng đồng hồ giả tay | Đồng hồ không trôi và khớp giây trên tường; không dùng `setInterval` vì đó là luật cho UI tự chuyển (carousel) mà đồng hồ thì không phải; test không phải chờ giây thật | `setInterval` (trôi dần), giả toàn bộ timer của vitest (làm treo `waitFor` và `user-event`) |
+| **Challenge ở `sessionStorage`** (không phải `localStorage`) | Tải lại không mất; đóng tab là hết; `challengeId` vô dụng nếu thiếu mã trong email | `localStorage` (sống qua tab, khó dọn); không lưu (tải lại buộc đăng nhập Google lại và tốn thêm một email mã) |
+| **Admin ⇔ `role === "admin"`** (`canAccessAdmin`) | BE đã chặn role khác ở mọi route admin (9001); FE ẩn khu quản trị cho khớp thay vì hiện một khu mà mọi API trả 403 | Giữ "có permission nào cũng vào" |
+| **401 sau khi đã refresh cũng là hết phiên** | Token vừa cấp mà vẫn bị từ chối nghĩa là tài khoản không còn hợp lệ; giữ phiên chỉ tạo vòng lặp lỗi | Giữ token cũ |
 
 ### Kiến trúc
 
@@ -177,7 +211,7 @@ Test đặc tả hành vi **chạy xanh trên code cũ trước khi refactor** v
 | ID-5 | Event hết phiên → `user = null` | lỗi | user | component | `tests/platform/auth/auth-context.test.tsx` |
 | ID-6 | Trang cuối cùng: ghi đường dẫn + query; bỏ `/login`, `/unauthorized`, `/app-login` (kể cả có query); chặn giá trị không phải đường dẫn trong app | đúng | — | component | `tests/platform/auth/auth-context.test.tsx` |
 | PERM-1 | Khách không có quyền, vai trò hay truy cập admin nào; điều kiện rỗng thì thỏa | đúng | khách | unit | `tests/platform/auth/permissions.test.ts` |
-| PERM-2 | Khách hàng không có quyền; được cấp quyền riêng thì chỉ có quyền đó và vào được admin | đúng | user | unit | `tests/platform/auth/permissions.test.ts` |
+| PERM-2 | Khách hàng không có quyền; được cấp quyền riêng thì chỉ có quyền đó nhưng **không** vào được admin (`role` phải là `admin`) | đúng | user | unit | `tests/platform/auth/permissions.test.ts` |
 | PERM-3 | Admin có đủ 28 quyền qua role; danh sách rỗng không giới hạn | đúng | admin đủ quyền | unit | `tests/platform/auth/permissions.test.ts` |
 | PERM-4 | Admin có danh sách riêng chỉ có quyền trong đó; "tất cả" và "bất kỳ" | đúng | admin thiếu quyền | unit | `tests/platform/auth/permissions.test.ts` |
 | PERM-5 | Role lạ, quyền lạ, trạng thái tài khoản bị bỏ qua | lỗi | — | unit | `tests/platform/auth/permissions.test.ts` |
@@ -217,7 +251,7 @@ Test đặc tả hành vi **chạy xanh trên code cũ trước khi refactor** v
 | APP-3S | Trình duyệt **đang có phiên web**: trang vẫn chỉ có nút Google, không tự chuyển, không hiện email/tên, không có nút "Tiếp tục"; cửa sổ Google luôn bật bảng chọn tài khoản (`select_account`) và không có `login_hint` dù đã nhớ email cũ | đúng | user | component | `tests/platform/auth/app-login.test.tsx` |
 | APP-4 | Đăng nhập Google ngay trên trang bằng tài khoản admin đủ quyền: chuyển đúng một lần tới URL đích với refresh token BE vừa cấp và đúng `state`, bằng `replace` | đúng | admin đủ quyền | component | `tests/platform/auth/app-login.test.tsx` |
 | APP-4L | Đăng nhập bằng tài khoản admin thiếu quyền (chỉ có một permission): vẫn chuyển (`canAccessAdmin` đúng) | đúng | admin thiếu quyền | component | `tests/platform/auth/app-login.test.tsx` |
-| APP-5 | Đăng nhập bằng tài khoản không có quyền admin: báo "không có quyền quản trị", **không** chuyển, nút Google còn để chọn tài khoản khác | lỗi | user | component | `tests/platform/auth/app-login.test.tsx` |
+| APP-5 | Đăng nhập bằng tài khoản không phải admin (`role` khác `admin`, dù có permission): báo "không có quyền quản trị", **không** chuyển, nút Google còn để chọn tài khoản khác | lỗi | user | component | `tests/platform/auth/app-login.test.tsx` |
 | APP-6 | Tham số sai (từng loại): khối lỗi, không nút Google, không chuyển hướng | lỗi | khách | component | `tests/platform/auth/app-login.test.tsx` |
 | APP-6U | Tham số sai (từng loại) khi trình duyệt đang có phiên: khối lỗi, không nút Google, không chuyển hướng | lỗi | user | component | `tests/platform/auth/app-login.test.tsx` |
 | APP-7 | Đăng nhập Google bị BE từ chối: hiện lỗi, không chuyển | lỗi | khách | component | `tests/platform/auth/app-login.test.tsx` |
@@ -225,6 +259,28 @@ Test đặc tả hành vi **chạy xanh trên code cũ trước khi refactor** v
 | APP-9 | Không ghi log: không `console.*` nào mang refresh token; token không có trong DOM | đúng | admin đủ quyền | component | `tests/platform/auth/app-login.test.tsx` |
 | APP-10 | Tiếng Anh | đúng | khách | component | `tests/platform/auth/app-login.test.tsx` |
 | GSI-6 | `selectAccount`: cửa sổ Google luôn hỏi tài khoản (`select_account`, không `login_hint` dù đã nhớ email); `onSignedIn(user)` được gọi đúng một lần sau khi `login` xong với user BE trả, và không được gọi khi đăng nhập lỗi | đúng | khách | component | `tests/platform/auth/google-sign-in.test.tsx` |
+| TF-1 | Google trả `mfaRequired`: hiện màn nhập mã (email đã che, đếm ngược), **chưa** lưu token và chưa gọi `onSignedIn` | đúng | admin đủ quyền | component | `tests/platform/auth/two-factor-step.test.tsx` |
+| TF-2 | Nhập đúng mã 6 số: gửi `{ challengeId, code }` (code là chuỗi), lưu phiên, `onSignedIn(user)` một lần, trang `/login` chuyển trang; xóa challenge đã lưu | đúng | admin đủ quyền | component | `tests/platform/auth/two-factor-step.test.tsx` |
+| TF-3 | Ô nhập chỉ nhận chữ số, tối đa 6, giữ số 0 đầu; dán "012 345" được làm sạch; nút xác nhận khóa tới khi đủ 6 số | đúng | admin đủ quyền | component | `tests/platform/auth/two-factor-step.test.tsx` |
+| TF-4 | Sai mã (2220): báo lỗi bằng chữ dịch, xóa ô nhập, ở lại màn nhập mã | lỗi | admin đủ quyền | component | `tests/platform/auth/two-factor-step.test.tsx` |
+| TF-5 | Sai 5 lần (2222), hết lượt gửi lại (2223) hoặc tài khoản bị khóa (2203) ở màn mã: về màn đăng nhập Google kèm thông báo, xóa challenge đã lưu | lỗi | admin đủ quyền | component | `tests/platform/auth/two-factor-step.test.tsx` |
+| TF-6 | Đếm ngược tới 0: "đã hết hạn", khóa nút xác nhận, vẫn gửi lại được; 2221 khi đã quá `expiresAt` thì mời gửi lại (ở lại), khi chưa quá thì về đăng nhập | lỗi | admin đủ quyền | component | `tests/platform/auth/two-factor-step.test.tsx` |
+| TF-7 | Gửi lại thành công: cập nhật hạn và số lượt còn, xóa ô nhập, nút khóa 60 s có đếm ngược rồi mở lại; `resendsLeft = 0` thì ẩn nút | đúng | admin đủ quyền | component | `tests/platform/auth/two-factor-step.test.tsx` |
+| TF-7E | Gửi lại trước 60 s (2224): đếm ngược 60 s và ở lại; lỗi tạm (2225, 429 không mã, 2301) báo thử lại sau và nút xác nhận dùng lại được | lỗi | admin đủ quyền | component | `tests/platform/auth/two-factor-step.test.tsx` |
+| TF-8 | Google lỗi trước khi có mã: 2203 báo bị khóa, 2225 và 429 không mã báo thử lại sau, 2301 báo thử lại; vẫn ở màn đăng nhập | lỗi | admin đủ quyền | component | `tests/platform/auth/two-factor-step.test.tsx` |
+| TF-9 | Tải lại ở màn nhập mã: challenge còn trong 15 phút kể từ lúc đăng nhập được khôi phục từ `sessionStorage` (giữ hạn và số lượt); nút quay lại xóa nó | đúng | admin đủ quyền | component | `tests/platform/auth/two-factor-step.test.tsx` |
+| TF-9E | Challenge đã lưu quá 15 phút, sai dạng hoặc thiếu trường: bị bỏ, hiện màn đăng nhập | lỗi | khách | component | `tests/platform/auth/two-factor-step.test.tsx` |
+| TF-10 | `twoFactorStep` đúng cho từng dòng của bảng mã lỗi; `secondsLeft`, `formatClock`, `sanitizeCode`, lưu và đọc challenge | đúng | — | unit | `tests/platform/auth/two-factor.test.ts` |
+| TF-10E | `twoFactorStep` với lỗi lạ (không phải `ApiError`, mã lạ, 500) thì `unknown`: ở lại với câu mặc định | lỗi | — | unit | `tests/platform/auth/two-factor.test.ts` |
+| TF-11 | `useNow`: đọc giờ hiện tại, cập nhật đúng vào mỗi giây tròn (không lệch theo lúc mount), `sync` cập nhật ngay, dừng khi màn biến mất | đúng | — | unit | `tests/platform/auth/use-now.test.ts` |
+| ID-7 | `verifyTwoFactor` lưu token, ghi email gợi ý, đặt `user`; lỗi BE → `ApiError` có `errorCode`, vẫn chưa có phiên | đúng | admin đủ quyền | component | `tests/platform/auth/auth-context.test.tsx` |
+| AG-1 | `AdminGuard`: chưa đăng nhập (kể cả vừa hết phiên) → chuyển `/login`, không hiện nội dung | lỗi | khách | component | `tests/platform/auth/role-guard.test.tsx` |
+| AG-2 | `AdminGuard`: user có đủ mọi permission nhưng `role` là `user` → khối từ chối, không chuyển | lỗi | user | component | `tests/platform/auth/role-guard.test.tsx` |
+| AG-3 | `AdminGuard`: admin → hiện nội dung | đúng | admin đủ quyền | component | `tests/platform/auth/role-guard.test.tsx` |
+| SES-11 | Refresh được nhưng thử lại vẫn 401: xóa token, phát event hết phiên, `ApiError("", 401)` | lỗi | user | integration | `tests/platform/auth/auth-api.test.ts` |
+| SES-12 | Refresh trả 401 / 2202 (token admin thiếu claim 2FA): xóa token, phát event, `ApiError("", 401)` | lỗi | admin đủ quyền | integration | `tests/platform/auth/auth-api.test.ts` |
+| PERM-6 | User có đủ mọi permission vẫn không `canAccessAdmin`; admin (đủ quyền hoặc danh sách riêng) có | lỗi | user | unit | `tests/platform/auth/permissions.test.ts` |
+| APP-11 | `/app-login` với admin: sau Google phải nhập mã 6 số; chỉ sau khi xác nhận mới chuyển token về `127.0.0.1`; nhập sai thì không chuyển | đúng | admin đủ quyền | component | `tests/platform/auth/app-login.test.tsx` |
 | E2E-1 | Trang `/login` hiển thị và nút Google bị khóa cho tới khi tick điều khoản (chỉ đọc, API thật) | đúng | khách | e2e | `tests/platform/auth/login.e2e.ts` |
 | E2E-4 | `/vi/app-login` với tham số đúng hiện nhãn ADMIN và nút Google sẵn sàng, không checkbox; tham số sai hiện lỗi; không tràn ngang ở desktop và phone (chỉ đọc); khi môi trường đích chưa có trang (404) thì bỏ qua, tự chạy lại khi đã deploy | đúng | khách | e2e | `tests/platform/auth/login.e2e.ts` |
 | E2E-2 | Khách vào trang riêng (tài khoản, giỏ, đơn, yêu thích) thấy màn chặn đăng nhập; không tràn ngang | đúng | khách | e2e | `tests/e2e/private-pages.e2e.ts` |
@@ -241,6 +297,9 @@ Coverage: `session.ts`, `auth-api.ts`, `use-api-auth.ts` có ngưỡng dòng ≥
 | `use-media-upload.ts` đọc token cũ | `tsc` (import đổi), E2E upload ở roadmap | Khôi phục export `getAccessToken` ở `auth-api.ts` |
 | `/app-login` đưa refresh token (30 ngày) qua URL tới một cổng cục bộ; tiến trình khác trên máy người xem có thể đã nghe sẵn cổng đó | Test APP-3S/4/5/6 (luôn qua Google, host cố định, allowlist, chặn tài khoản không quyền), đột biến cho từng chốt | Gỡ route `/app-login`; hướng bền hơn là app đăng ký `state` ở BE rồi trang xác nhận và dùng một lần (ngoài phạm vi, BE giữ nguyên) |
 | Ai đó tự gõ link `/app-login?port=…&state=…` (không từ app): trang công khai nên FE không chứng minh được link đến từ app | Chỉ chuyển sau khi người đó đăng nhập Google và có quyền admin; token chỉ tới `127.0.0.1` của chính máy họ; thiếu/sai tham số thì chỉ thấy lỗi | Đăng ký `state` ở BE (một lần, hạn 5 phút) khi BE được phép đổi |
+| Admin bị khóa ngoài nếu mail mã không tới (BE báo 2301 hoặc thư vào spam) | TF-7E, TF-8: báo rõ "không gửi được, thử lại"; gửi lại tối đa 3 lần | Đăng nhập lại để nhận mã mới; quay lui ở BE (redeploy bản trước) |
+| Mọi admin đang đăng nhập bị đăng xuất sau khi BE bật 2FA (token thiếu claim) | SES-12: refresh 2202 → hết phiên → `AdminGuard` chuyển `/login` | Đúng chủ ý; đăng nhập lại kèm mã |
+| `challengeId` nằm trong `sessionStorage` của tab | Vô dụng nếu thiếu mã trong email; bị bỏ khi quá 15 phút, khi xong hoặc khi `restart` | Đóng tab |
 
 Thay đổi nhìn thấy được: không. Một thay đổi hành vi nhỏ có chủ đích: hai request 401 đồng thời đi qua hai client khác nhau nay chỉ refresh một lần (trước đây hai lần).
 
@@ -263,3 +322,4 @@ Ghi chú sửa lỗi tài liệu: bản đầu của spec và comment trong `ses
 - 2026-12-30 · Giao diện `/app-login` đổi sang màu chủ đạo của phía client (gradient và thẻ mờ như `/login`), bỏ nền tối, dấu ✦ và nhãn vàng của sidebar admin: phía app chỉ dùng một bảng màu. Không đổi hành vi.
 - 2026-12-30 · `/app-login` bỏ dòng tiêu đề "Đăng nhập": chỉ còn DOOVAN + ADMIN (là `<h1>`) và nút "Tiếp tục với Google" (APP-3 đã ghi sẵn). Màn "liên kết không hợp lệ" vẫn có tiêu đề riêng.
 - 2026-12-31 · E2E-4 bỏ qua (skip) khi `/app-login` trả 404 ở môi trường đích: CI chạy e2e với site đã deploy nên trang mới luôn đỏ trước khi merge. Đánh đổi: nếu trang hỏng thành 404 sau khi deploy thì ca này cũng bị bỏ qua; cách triệt để là chạy e2e với Vercel Preview của PR (việc riêng).
+- 2027-01-01 · Đăng nhập 2 bước cho admin theo BE spec auth/0005: `login` trả `signedIn` hoặc `mfa`, `AuthProvider.verifyTwoFactor`, `src/lib/two-factor.ts` (bảng mã lỗi → hành động, đếm ngược, lưu challenge ở `sessionStorage`), `TwoFactorStep` nằm trong `GoogleSignInButton` nên `/login`, popup, modal và `/app-login` đều có bước mã. `canAccessAdmin` chỉ nhận `role === "admin"`; `AdminGuard` chuyển `/login` khi hết phiên; 401 sau khi đã refresh cũng là hết phiên. Thêm TF-1…TF-11, ID-7, AG-1…3, SES-11, SES-12, PERM-6, APP-11; sửa PERM-2 và APP-5. Mã lỗi 2203, 2220…2225, 2301 có chữ dịch trong `shared.errors.byCode`.

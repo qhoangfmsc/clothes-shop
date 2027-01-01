@@ -295,10 +295,9 @@ export function getUserPermissions(user: UserWithRole | null | undefined): Permi
   return ROLE_PERMISSIONS[user.role as Role] ?? [];
 }
 
-/** Check if user can access admin at all */
+/** The admin area is for the admin role only (the BE refuses every other role with 9001); permissions decide which parts it shows. */
 export function canAccessAdmin(user: UserWithRole | null | undefined): boolean {
-  if (!user) return false;
-  return user.role === ROLES.ADMIN || hasAnyPermission(user, Object.values(PERMISSIONS));
+  return user?.role === ROLES.ADMIN;
 }
 
 /** Get readable role label */

@@ -1,4 +1,4 @@
-import { cleanup, screen } from "@testing-library/react";
+import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { AdminGuard, RoleGuard } from "@/src/app/[locale]/_components/RoleGuard";
@@ -6,6 +6,7 @@ import { PERMISSIONS } from "@/src/lib/permissions";
 import { API } from "@/tests/_support/api";
 import { IDENTITIES, signInAs, type IdentityName } from "@/tests/_support/identities";
 import { msg } from "@/tests/_support/messages";
+import { navigation } from "@/tests/_support/navigation";
 import { server } from "@/tests/_support/msw-server";
 import { renderApp } from "@/tests/_support/render";
 
@@ -127,40 +128,62 @@ describe("GUARD-6 the session cannot be confirmed", () => {
   });
 });
 
-describe("GUARD-1 … GUARD-4 AdminGuard by identity", () => {
+describe("AG-1 … AG-3 AdminGuard by identity", () => {
   const denied = () => screen.queryByText(msg("admin.components.guards.denied.title"));
 
-  it.each(["guest", "user"] as const)("%s gets the access-denied block, not the content", async (identity) => {
-    await renderApp(<AdminGuard><p>{SECRET}</p></AdminGuard>, { as: identity });
+  it("AG-1 a guest (khách), for example after the session ended, is sent to /login and sees no content", async () => {
+    await renderApp(<AdminGuard><p>{SECRET}</p></AdminGuard>, { as: "guest" });
+
+    await waitFor(() => expect(navigation.router.replace).toHaveBeenCalledWith("/login"));
+    expect(screen.queryByText(SECRET)).toBeNull();
+    expect(denied()).toBeNull();
+  });
+
+  it("AG-1 is also sent to /login when the session ends while the page is open", async () => {
+    await renderApp(<AdminGuard><p>{SECRET}</p></AdminGuard>, { as: "adminFull" });
+    expect(navigation.router.replace).not.toHaveBeenCalled();
+
+    act(() => void window.dispatchEvent(new Event("auth:session-expired")));
+
+    await waitFor(() => expect(navigation.router.replace).toHaveBeenCalledWith("/login"));
+    expect(screen.queryByText(SECRET)).toBeNull();
+  });
+
+  it("AG-2 a customer gets the access-denied block, not the content, and stays on the page", async () => {
+    await renderApp(<AdminGuard><p>{SECRET}</p></AdminGuard>, { as: "user" });
 
     expect(denied()).toBeInTheDocument();
     expect(screen.getByText(msg("admin.components.guards.denied.message"))).toBeInTheDocument();
     expect(screen.queryByText(SECRET)).toBeNull();
+    expect(navigation.router.replace).not.toHaveBeenCalled();
   });
 
-  it.each(["adminFull", "adminLimited"] as const)("%s sees the content", async (identity) => {
-    await renderApp(<AdminGuard><p>{SECRET}</p></AdminGuard>, { as: identity });
+  it("AG-2 a customer holding every permission is refused too: the role decides", async () => {
+    await renderApp(<AdminGuard><p>{SECRET}</p></AdminGuard>, { as: { ...IDENTITIES.user!, permissions: Object.values(PERMISSIONS) } });
 
-    expect(screen.getByText(SECRET)).toBeInTheDocument();
-    expect(denied()).toBeNull();
+    expect(denied()).toBeInTheDocument();
+    expect(screen.queryByText(SECRET)).toBeNull();
   });
 
-  it("lets a customer account that was given explicit permissions in (staff)", async () => {
-    await renderApp(<AdminGuard><p>{SECRET}</p></AdminGuard>, { as: { ...IDENTITIES.user!, permissions: [PRODUCT_VIEW] } });
-
-    expect(screen.getByText(SECRET)).toBeInTheDocument();
-  });
-
-  it("shows the caller's fallback in place of the default block", async () => {
+  it("AG-2 shows the caller's fallback in place of the default block", async () => {
     await renderApp(<AdminGuard fallback={<p>{NOPE}</p>}><p>{SECRET}</p></AdminGuard>, { as: "user" });
 
     expect(screen.getByText(NOPE)).toBeInTheDocument();
     expect(denied()).toBeNull();
   });
 
-  it("shows the checking text while the session is unknown", async () => {
+  it.each(["adminFull", "adminLimited"] as const)("AG-3 %s sees the content", async (identity) => {
+    await renderApp(<AdminGuard><p>{SECRET}</p></AdminGuard>, { as: identity });
+
+    expect(screen.getByText(SECRET)).toBeInTheDocument();
+    expect(denied()).toBeNull();
+    expect(navigation.router.replace).not.toHaveBeenCalled();
+  });
+
+  it("AG-3 shows the checking text while the session is unknown, and does not redirect yet", async () => {
     await renderApp(<AdminGuard><p>{SECRET}</p></AdminGuard>, { as: "adminFull", waitForAuth: false });
 
     expect(screen.getByText(msg("admin.components.guards.checking"))).toBeInTheDocument();
+    expect(navigation.router.replace).not.toHaveBeenCalled();
   });
 });

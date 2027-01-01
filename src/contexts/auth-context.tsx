@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from "react";
-import { API_URL, ApiError } from "@/src/lib/api";
+import { API_URL, toApiError } from "@/src/lib/api";
 import {
   SESSION_EXPIRED_EVENT,
   clearTokens,
@@ -11,6 +11,7 @@ import {
   saveAccessToken,
   saveTokens,
 } from "@/src/lib/session";
+import { isMfaResponse, type MfaChallenge } from "@/src/lib/two-factor";
 import { usePathname } from "@/src/i18n/navigation";
 
 export interface AuthUser {
@@ -27,12 +28,17 @@ export interface AuthUser {
   updatedAt: string;
 }
 
+/** What Google's sign-in led to: a session, or (admins) an email code still to be entered. */
+export type LoginResult = { status: "signedIn"; user: AuthUser } | { status: "mfa"; challenge: MfaChallenge };
+
 interface AuthState {
   user: AuthUser | null;
   isLoading: boolean;
   isAuthenticated: boolean;
-  /** Resolves with the account the API just signed in, so the caller need not wait for a re-render to know who it is. */
-  login: (idToken: string) => Promise<AuthUser | null>;
+  /** Resolves with the outcome, so the caller need not wait for a re-render to know who signed in. An admin gets `mfa`: no token yet. */
+  login: (idToken: string) => Promise<LoginResult>;
+  /** The admin's second step: the six-digit code. Resolves with the account, the session is stored. */
+  verifyTwoFactor: (challengeId: string, code: string) => Promise<AuthUser>;
   logout: () => void;
   refresh: () => Promise<void>;
 }
@@ -41,7 +47,12 @@ const AuthContext = createContext<AuthState>({
   user: null,
   isLoading: true,
   isAuthenticated: false,
-  login: async () => null,
+  login: async () => {
+    throw new Error("AuthProvider is missing");
+  },
+  verifyTwoFactor: async () => {
+    throw new Error("AuthProvider is missing");
+  },
   logout: () => {},
   refresh: async () => {},
 });
@@ -139,20 +150,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  /** Google login — send idToken to BE */
-  const login = useCallback(async (idToken: string) => {
-    const res = await fetch(`${API_URL}/api/auth/google`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ idToken }),
-    });
-
-    if (!res.ok) {
-      const error = await res.json().catch(() => ({}));
-      throw new ApiError(error.message ?? "", res.status, error.errorCode);
-    }
-
-    const data = await res.json();
+  /** Store a session the BE just issued: tokens, the account hint and the user */
+  const startSession = useCallback((data: { accessToken: string; refreshToken: string; user: AuthUser }) => {
     saveTokens(data.accessToken, data.refreshToken);
     try {
       if (data.user?.email) localStorage.setItem(LAST_GOOGLE_EMAIL_KEY, data.user.email);
@@ -160,8 +159,42 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       /* storage blocked — next sign-in just shows the account chooser */
     }
     setUser(data.user);
-    return data.user as AuthUser;
+    return data.user;
   }, []);
+
+  /** Google login — send idToken to BE. A guest gets a session; an admin gets a challenge and no token. */
+  const login = useCallback(
+    async (idToken: string): Promise<LoginResult> => {
+      const res = await fetch(`${API_URL}/api/auth/google`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ idToken }),
+      });
+      if (!res.ok) throw await toApiError(res);
+
+      const data = await res.json();
+      if (isMfaResponse(data)) {
+        const { challengeId, email, expiresAt, resendsLeft } = data;
+        return { status: "mfa", challenge: { challengeId, email, expiresAt, resendsLeft } };
+      }
+      return { status: "signedIn", user: startSession(data) };
+    },
+    [startSession]
+  );
+
+  /** The admin's six-digit code (as text: a leading zero counts) */
+  const verifyTwoFactor = useCallback(
+    async (challengeId: string, code: string) => {
+      const res = await fetch(`${API_URL}/api/auth/2fa/verify`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ challengeId, code }),
+      });
+      if (!res.ok) throw await toApiError(res);
+      return startSession(await res.json());
+    },
+    [startSession]
+  );
 
   /** Logout — clear tokens and user at once, then tell the BE to revoke them */
   const logout = useCallback(() => {
@@ -215,6 +248,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isLoading,
         isAuthenticated: !!user,
         login,
+        verifyTwoFactor,
         logout,
         refresh,
       }}

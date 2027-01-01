@@ -1,9 +1,10 @@
 "use client";
 
-import { type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { ShieldX, Loader2 } from "lucide-react";
 import { useAuth } from "@/src/contexts/auth-context";
+import { useRouter } from "@/src/i18n/navigation";
 import {
   hasPermission,
   hasAllPermissions,
@@ -85,8 +86,15 @@ interface AdminGuardProps {
 
 export function AdminGuard({ children, fallback }: AdminGuardProps) {
   const { user, isLoading } = useAuth();
+  const router = useRouter();
+  const signedOut = !isLoading && !user;
 
-  if (isLoading) {
+  /* No session (never signed in, or it just ended): sign in again rather than show a "denied" block */
+  useEffect(() => {
+    if (signedOut) router.replace("/login");
+  }, [signedOut, router]);
+
+  if (isLoading || signedOut) {
     return <DefaultLoading />;
   }
 

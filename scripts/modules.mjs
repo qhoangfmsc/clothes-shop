@@ -21,8 +21,8 @@ export const MODULES = [
   ] },
   { doc: "platform/auth", paths: [
     `${L}(auth)/`, "src/contexts/", "src/lib/auth-api.ts", "src/lib/permissions.ts",
-    "src/lib/system-password.ts", "src/lib/system-password-session.ts", "src/lib/admin-events.ts", "src/lib/session.ts",
-    "src/hooks/use-api-auth.ts", "src/hooks/use-auth-action.ts",
+    "src/lib/system-password.ts", "src/lib/system-password-session.ts", "src/lib/admin-events.ts", "src/lib/session.ts", "src/lib/two-factor.ts",
+    "src/hooks/use-api-auth.ts", "src/hooks/use-auth-action.ts", "src/hooks/use-now.ts",
     `${COMP}RoleGuard.tsx`, `${COMP}SignOutButton.tsx`, `${COMP}LoginPromptModal.tsx`, `${COMP}UnauthenticatedState.tsx`,
     `${COMP}SystemPasswordPrompt.tsx`, `${COMP}AdminPasswordGate.tsx`,
   ] },

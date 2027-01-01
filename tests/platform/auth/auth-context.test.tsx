@@ -131,7 +131,7 @@ describe("ID-3 login", () => {
       returned = await auth.login("google-code");
     });
 
-    expect(returned).toEqual(USER); // the caller learns who just signed in without waiting for a re-render
+    expect(returned).toEqual({ status: "signedIn", user: USER }); // the caller learns who just signed in without waiting for a re-render
     expect(screen.getByTestId("user")).toHaveTextContent("mai@example.com");
     expect(localStorage.getItem(ACCESS_KEY)).toBe("a1");
     expect(localStorage.getItem(REFRESH_KEY)).toBe("r1");
@@ -144,6 +144,63 @@ describe("ID-3 login", () => {
     await ready();
 
     await expect(act(() => auth.login("x"))).rejects.toMatchObject({ message: "bad code", status: 400, errorCode: 1001 });
+    expect(screen.getByTestId("user")).toHaveTextContent("none");
+  });
+});
+
+describe("ID-7 the second step of an admin sign-in", () => {
+  const ADMIN = { ...USER, id: "a-1", email: "admin@example.com", role: "admin" };
+  const CHALLENGE = { mfaRequired: true, challengeId: "c-1", email: "a***@example.com", expiresAt: "2027-01-01T10:05:00.000Z", resendsLeft: 3 };
+
+  it("Google's answer for an admin is a challenge: nothing is stored and nobody is signed in", async () => {
+    server.use(http.post(`${API}/api/auth/google`, () => HttpResponse.json(CHALLENGE, { status: 201 })));
+    mount();
+    await ready();
+
+    let returned: unknown;
+    await act(async () => {
+      returned = await auth.login("google-code");
+    });
+
+    expect(returned).toEqual({
+      status: "mfa",
+      challenge: { challengeId: "c-1", email: "a***@example.com", expiresAt: "2027-01-01T10:05:00.000Z", resendsLeft: 3 },
+    });
+    expect(localStorage.getItem(ACCESS_KEY)).toBeNull();
+    expect(localStorage.getItem(REFRESH_KEY)).toBeNull();
+    expect(readLastGoogleEmail()).toBeUndefined();
+    expect(screen.getByTestId("user")).toHaveTextContent("none");
+  });
+
+  it("the right code stores both tokens and the account hint and sets the user", async () => {
+    server.use(
+      http.post(`${API}/api/auth/2fa/verify`, async ({ request }) => {
+        expect(await request.json()).toEqual({ challengeId: "c-1", code: "012345" });
+        return HttpResponse.json({ accessToken: "a2", refreshToken: "r2", user: ADMIN });
+      })
+    );
+    mount();
+    await ready();
+
+    let returned: unknown;
+    await act(async () => {
+      returned = await auth.verifyTwoFactor("c-1", "012345");
+    });
+
+    expect(returned).toEqual(ADMIN);
+    expect(screen.getByTestId("user")).toHaveTextContent("admin@example.com");
+    expect(localStorage.getItem(ACCESS_KEY)).toBe("a2");
+    expect(localStorage.getItem(REFRESH_KEY)).toBe("r2");
+    expect(readLastGoogleEmail()).toBe("admin@example.com");
+  });
+
+  it("a refused code throws an ApiError with the BE code and leaves nobody signed in", async () => {
+    server.use(http.post(`${API}/api/auth/2fa/verify`, () => HttpResponse.json({ message: "wrong", errorCode: 2220 }, { status: 401 })));
+    mount();
+    await ready();
+
+    await expect(act(() => auth.verifyTwoFactor("c-1", "111111"))).rejects.toMatchObject({ message: "wrong", status: 401, errorCode: 2220 });
+    expect(localStorage.getItem(ACCESS_KEY)).toBeNull();
     expect(screen.getByTestId("user")).toHaveTextContent("none");
   });
 });

@@ -37,11 +37,21 @@ describe("ADM-1 who gets in", () => {
     expect(screen.getByText("page content")).toBeInTheDocument();
   });
 
+  it("sends a visitor to the login page without showing the page, the menu or any screen", async () => {
+    const { calls } = await renderShell({ as: "guest" });
+
+    await waitFor(() => expect(navigation.router.replace).toHaveBeenCalledWith("/login"));
+    expect(screen.queryByText("page content")).not.toBeInTheDocument();
+    expect(screen.queryByText(S("denied.adminRequired.title"))).not.toBeInTheDocument();
+    expect(document.getElementById("admin-sidebar")).toBeNull();
+    expect(calls.counts).toBe(0);
+  });
+
   it.each([
-    ["a visitor", "guest"],
-    ["a shopper", "user"],
-  ] as const)("keeps %s out with the 'admin needed' screen and a way back to the shop", async (_label, as) => {
-    const { calls } = await renderShell({ as });
+    ["a shopper", IDENTITIES.user!],
+    ["a shopper who was granted permissions", { ...IDENTITIES.user!, name: "Sam", permissions: LIMITED_PERMISSIONS }],
+  ])("keeps %s out with the 'admin needed' screen and a way back to the shop", async (_label, as) => {
+    const { calls } = await renderShell({ as, path: "/admin/orders" });
 
     expect(screen.getByText(S("denied.adminRequired.title"))).toBeInTheDocument();
     expect(screen.getByText(S("denied.adminRequired.message"))).toBeInTheDocument();
@@ -49,6 +59,7 @@ describe("ADM-1 who gets in", () => {
     expect(screen.queryByText("page content")).not.toBeInTheDocument();
     expect(document.getElementById("admin-sidebar")).toBeNull();
     expect(calls.counts).toBe(0);
+    expect(navigation.router.replace).not.toHaveBeenCalled();
   });
 
   it("does not ask a shopper for the system password", async () => {
@@ -215,15 +226,6 @@ describe("ADM-4 the menu", () => {
     expect(within(sidebar()).getByText("Admin")).toBeInTheDocument();
     expect(within(sidebar()).getByText("admin@example.com")).toBeInTheDocument();
     expect(within(sidebar()).getByText(msg("common.role.admin"))).toBeInTheDocument();
-  });
-
-  it("lets a member of staff who is not an admin in when granted a permission, and marks the role differently from an admin", async () => {
-    const staff = { ...IDENTITIES.user!, name: "Sam", permissions: LIMITED_PERMISSIONS };
-    await renderShell({ as: staff, path: "/admin/orders" });
-
-    expect(screen.getByText("page content")).toBeInTheDocument();
-    expect(within(sidebar()).getByText(msg("common.role.user")).className).toContain("bg-white/10");
-    expect(within(sidebar()).getByText(msg("common.role.user")).className).not.toContain("bg-[rgba(201,169,110,0.2)]");
   });
 
   it("marks an admin's role in gold", async () => {

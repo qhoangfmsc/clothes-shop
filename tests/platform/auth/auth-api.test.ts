@@ -91,15 +91,6 @@ describe("SES-2 refresh on 401", () => {
     expect(localStorage.getItem(REFRESH_KEY)).toBe("r1");
   });
 
-  it("gives up with the normal error when the retry is still 401", async () => {
-    seedSession({ access: "old", refresh: "r1" });
-    const calls = { count: 0, bodies: [] as unknown[] };
-    server.use(protectedRoute("/api/me", "never"), refreshRoute({ accessToken: "new" }, calls));
-
-    await expect(authApi.get("/api/me")).rejects.toMatchObject({ status: 401, message: "unauthorized" });
-    expect(calls.count).toBe(1);
-  });
-
   it("does not try to refresh a non-401 error", async () => {
     seedSession({ access: "old", refresh: "r1" });
     server.use(http.get(`${API}/api/me`, () => HttpResponse.json({ message: "boom" }, { status: 500 })));
@@ -177,6 +168,59 @@ describe("SES-4 session expiry", () => {
 
     await expect(authApi.get("/api/me")).rejects.toMatchObject({ status: 401 });
     expect(localStorage.getItem(REFRESH_KEY)).toBeNull();
+  });
+});
+
+describe("SES-11 a token that is refused even after a refresh, for a customer (user)", () => {
+  it("ends the session: clears the tokens, announces it and throws a plain 401", async () => {
+    seedSession({ access: "old", refresh: "r1" });
+    const expired = vi.fn();
+    window.addEventListener(EXPIRED_EVENT, expired);
+    const calls = { count: 0, bodies: [] as unknown[] };
+    server.use(protectedRoute("/api/me", "never-accepted"), refreshRoute({ accessToken: "fresh" }, calls));
+
+    const error = await authApi.get("/api/me").catch((e: unknown) => e);
+    window.removeEventListener(EXPIRED_EVENT, expired);
+
+    expect(calls.count).toBe(1);
+    expect(error).toMatchObject({ status: 401, message: "" });
+    expect(localStorage.getItem(ACCESS_KEY)).toBeNull();
+    expect(localStorage.getItem(REFRESH_KEY)).toBeNull();
+    expect(expired).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the session when the retry only fails for another reason (403)", async () => {
+    seedSession({ access: "old", refresh: "r1" });
+    const calls = { count: 0, bodies: [] as unknown[] };
+    server.use(
+      http.get(`${API}/api/me`, ({ request }) =>
+        request.headers.get("authorization") === "Bearer fresh" ? HttpResponse.json({ message: "no", errorCode: 9001 }, { status: 403 }) : HttpResponse.json({}, { status: 401 })
+      ),
+      refreshRoute({ accessToken: "fresh" }, calls)
+    );
+
+    await expect(authApi.get("/api/me")).rejects.toMatchObject({ status: 403, errorCode: 9001 });
+    expect(localStorage.getItem(REFRESH_KEY)).toBe("r1");
+  });
+});
+
+describe("SES-12 an admin token from before the two-step sign-in, for an admin (admin đủ quyền)", () => {
+  it("the refresh answers 401 / 2202: the session ends and every admin is signed out", async () => {
+    seedSession({ access: "old", refresh: "r-without-mfa" });
+    const expired = vi.fn();
+    window.addEventListener(EXPIRED_EVENT, expired);
+    server.use(
+      protectedRoute("/api/admin/orders", "never-accepted"),
+      http.post(`${API}/api/auth/refresh`, () => HttpResponse.json({ statusCode: 401, errorCode: 2202, message: "Invalid refresh token" }, { status: 401 }))
+    );
+
+    const error = await authApi.get("/api/admin/orders").catch((e: unknown) => e);
+    window.removeEventListener(EXPIRED_EVENT, expired);
+
+    expect(error).toMatchObject({ status: 401, message: "" });
+    expect(localStorage.getItem(ACCESS_KEY)).toBeNull();
+    expect(localStorage.getItem(REFRESH_KEY)).toBeNull();
+    expect(expired).toHaveBeenCalledTimes(1);
   });
 });
 
