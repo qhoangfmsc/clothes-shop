@@ -329,11 +329,269 @@
   {
     "name": "login: the account that signed in is not returned",
     "file": "src/contexts/auth-context.tsx",
-    "find": "return data.user as AuthUser;",
-    "replace": "return null;",
+    "find": "return { status: \"signedIn\", user: startSession(data) };",
+    "replace": "return { status: \"signedIn\", user: null as unknown as AuthUser };",
     "tests": [
       "tests/platform/auth/auth-context.test.tsx",
       "tests/platform/auth/google-sign-in.test.tsx"
+    ]
+  },
+  {
+    "name": "2fa: an expired code is always a restart",
+    "file": "src/lib/two-factor.ts",
+    "find": "context.phase === \"verify\" && context.expired ? \"resend\" : \"restart\"",
+    "replace": "\"restart\"",
+    "tests": [
+      "tests/platform/auth/two-factor.test.ts",
+      "tests/platform/auth/two-factor-step.test.tsx"
+    ]
+  },
+  {
+    "name": "2fa: a resend asked too soon is just a later",
+    "file": "src/lib/two-factor.ts",
+    "find": "case 2224:\n      return \"cooldown\";",
+    "replace": "case 2224:\n      return \"later\";",
+    "tests": [
+      "tests/platform/auth/two-factor.test.ts"
+    ]
+  },
+  {
+    "name": "2fa: a 429 without a code is unknown",
+    "file": "src/lib/two-factor.ts",
+    "find": "error.status === 429 ? \"later\" : \"unknown\"",
+    "replace": "\"unknown\"",
+    "tests": [
+      "tests/platform/auth/two-factor.test.ts"
+    ]
+  },
+  {
+    "name": "2fa: the resend lock is 30 seconds",
+    "file": "src/lib/two-factor.ts",
+    "find": "RESEND_COOLDOWN_MS = 60_000",
+    "replace": "RESEND_COOLDOWN_MS = 30_000",
+    "tests": [
+      "tests/platform/auth/two-factor.test.ts"
+    ]
+  },
+  {
+    "name": "2fa: a challenge older than 15 minutes is kept",
+    "file": "src/lib/two-factor.ts",
+    "find": "now - d.createdAt <= RESEND_WINDOW_MS",
+    "replace": "true",
+    "tests": [
+      "tests/platform/auth/two-factor.test.ts"
+    ]
+  },
+  {
+    "name": "2fa: the window edge is excluded",
+    "file": "src/lib/two-factor.ts",
+    "find": "now - d.createdAt <= RESEND_WINDOW_MS",
+    "replace": "now - d.createdAt < RESEND_WINDOW_MS",
+    "tests": [
+      "tests/platform/auth/two-factor.test.ts"
+    ]
+  },
+  {
+    "name": "2fa: the code may be longer than six digits",
+    "file": "src/lib/two-factor.ts",
+    "find": ".slice(0, CODE_LENGTH)",
+    "replace": "",
+    "tests": [
+      "tests/platform/auth/two-factor.test.ts"
+    ]
+  },
+  {
+    "name": "2fa: seconds are rounded down",
+    "file": "src/lib/two-factor.ts",
+    "find": "Math.ceil((target - now) / 1000)",
+    "replace": "Math.floor((target - now) / 1000)",
+    "tests": [
+      "tests/platform/auth/two-factor.test.ts"
+    ]
+  },
+  {
+    "name": "2fa: the challenge is kept in the shared storage",
+    "file": "src/lib/two-factor.ts",
+    "find": "sessionStorage.setItem(PENDING_KEY",
+    "replace": "localStorage.setItem(PENDING_KEY",
+    "tests": [
+      "tests/platform/auth/two-factor.test.ts"
+    ]
+  },
+  {
+    "name": "2fa: any 429 is treated as a rate limit with no code",
+    "file": "src/lib/two-factor.ts",
+    "find": "error.status === 429 && error.errorCode === undefined",
+    "replace": "error.status === 429",
+    "tests": [
+      "tests/platform/auth/two-factor.test.ts",
+      "tests/platform/auth/two-factor-step.test.tsx"
+    ]
+  },
+  {
+    "name": "2fa: Google's answer is never a challenge",
+    "file": "src/contexts/auth-context.tsx",
+    "find": "if (isMfaResponse(data)) {",
+    "replace": "if (false) {",
+    "tests": [
+      "tests/platform/auth/auth-context.test.tsx",
+      "tests/platform/auth/two-factor-step.test.tsx"
+    ]
+  },
+  {
+    "name": "2fa: the code is sent as a number",
+    "file": "src/contexts/auth-context.tsx",
+    "find": "body: JSON.stringify({ challengeId, code }),",
+    "replace": "body: JSON.stringify({ challengeId, code: Number(code) }),",
+    "tests": [
+      "tests/platform/auth/auth-context.test.tsx",
+      "tests/platform/auth/two-factor-step.test.tsx"
+    ]
+  },
+  {
+    "name": "2fa: a verified admin is not remembered as the account hint",
+    "file": "src/contexts/auth-context.tsx",
+    "find": "if (data.user?.email) localStorage.setItem(LAST_GOOGLE_EMAIL_KEY, data.user.email);",
+    "replace": "",
+    "tests": [
+      "tests/platform/auth/auth-context.test.tsx"
+    ]
+  },
+  {
+    "name": "admin: any permission opens the admin area",
+    "file": "src/lib/permissions.ts",
+    "find": "return user?.role === ROLES.ADMIN;",
+    "replace": "return user?.role === ROLES.ADMIN || hasAnyPermission(user, Object.values(PERMISSIONS));",
+    "tests": [
+      "tests/platform/auth/permissions.test.ts",
+      "tests/platform/auth/role-guard.test.tsx"
+    ]
+  },
+  {
+    "name": "session: a 401 after a refresh keeps the session",
+    "file": "src/lib/session.ts",
+    "find": "if (retry.status === 401) {",
+    "replace": "if (false) {",
+    "tests": [
+      "tests/platform/auth/auth-api.test.ts"
+    ]
+  },
+  {
+    "name": "admin: a signed-out visitor is not sent to the login page",
+    "file": "src/app/[locale]/_components/RoleGuard.tsx",
+    "find": "if (signedOut) router.replace(\"/login\");",
+    "replace": "if (false) router.replace(\"/login\");",
+    "tests": [
+      "tests/platform/auth/role-guard.test.tsx"
+    ]
+  },
+  {
+    "name": "2fa: the resend button ignores the 60 second lock",
+    "file": "src/app/[locale]/(auth)/login/_components/TwoFactorStep.tsx",
+    "find": "const canResend = cooldown === 0 && busy === null;",
+    "replace": "const canResend = busy === null;",
+    "tests": [
+      "tests/platform/auth/two-factor-step.test.tsx"
+    ]
+  },
+  {
+    "name": "2fa: the resend button stays when none is left",
+    "file": "src/app/[locale]/(auth)/login/_components/TwoFactorStep.tsx",
+    "find": "{pending.resendsLeft > 0 && (",
+    "replace": "{true && (",
+    "tests": [
+      "tests/platform/auth/two-factor-step.test.tsx"
+    ]
+  },
+  {
+    "name": "2fa: an expired code can still be confirmed",
+    "file": "src/app/[locale]/(auth)/login/_components/TwoFactorStep.tsx",
+    "find": "isCompleteCode(code) && !expired && busy === null",
+    "replace": "isCompleteCode(code) && busy === null",
+    "tests": [
+      "tests/platform/auth/two-factor-step.test.tsx"
+    ]
+  },
+  {
+    "name": "2fa: a wrong code leaves the box filled",
+    "file": "src/app/[locale]/(auth)/login/_components/TwoFactorStep.tsx",
+    "find": "case \"retry\":\n        setCode(\"\");",
+    "replace": "case \"retry\":",
+    "tests": [
+      "tests/platform/auth/two-factor-step.test.tsx"
+    ]
+  },
+  {
+    "name": "2fa: a restart keeps the challenge",
+    "file": "src/app/[locale]/(auth)/login/_components/TwoFactorStep.tsx",
+    "find": "case \"restart\":\n        clearPending();",
+    "replace": "case \"restart\":",
+    "tests": [
+      "tests/platform/auth/two-factor-step.test.tsx"
+    ]
+  },
+  {
+    "name": "2fa: the challenge is not brought back after a reload",
+    "file": "src/app/[locale]/(auth)/login/_components/GoogleSignInButton.tsx",
+    "find": "setChallenge(readPending(Date.now()))",
+    "replace": "setChallenge(null)",
+    "tests": [
+      "tests/platform/auth/two-factor-step.test.tsx"
+    ]
+  },
+  {
+    "name": "2fa: the challenge is not kept for a reload",
+    "file": "src/app/[locale]/(auth)/login/_components/GoogleSignInButton.tsx",
+    "find": "savePending(pending);\n          setChallenge(pending);",
+    "replace": "setChallenge(pending);",
+    "tests": [
+      "tests/platform/auth/two-factor-step.test.tsx"
+    ]
+  },
+  {
+    "name": "2fa: a 429 before the code shows the server's text",
+    "file": "src/app/[locale]/(auth)/login/_components/GoogleSignInButton.tsx",
+    "find": "setError(isRateLimitedWithoutCode(err) ? t(\"rateLimited\") : toErrorMessage(err, t(\"failed\")));",
+    "replace": "setError(toErrorMessage(err, t(\"failed\")));",
+    "tests": [
+      "tests/platform/auth/two-factor-step.test.tsx"
+    ]
+  },
+  {
+    "name": "2fa: the caller is told before the code is confirmed",
+    "file": "src/app/[locale]/(auth)/login/_components/GoogleSignInButton.tsx",
+    "find": "return;\n        }\n        signedIn(result.user);",
+    "replace": "signedIn(result.user);\n          return;\n        }\n        signedIn(result.user);",
+    "tests": [
+      "tests/platform/auth/two-factor-step.test.tsx",
+      "tests/platform/auth/app-login.test.tsx"
+    ]
+  },
+  {
+    "name": "2fa: the clock ticks a full second after mounting, not on the second",
+    "file": "src/hooks/use-now.ts",
+    "find": "1000 - (Date.now() % 1000)",
+    "replace": "1000",
+    "tests": [
+      "tests/platform/auth/use-now.test.ts"
+    ]
+  },
+  {
+    "name": "2fa: the clock keeps ticking after the screen is gone",
+    "file": "src/hooks/use-now.ts",
+    "find": "return () => clearTimeout(timer);",
+    "replace": "",
+    "tests": [
+      "tests/platform/auth/use-now.test.ts"
+    ]
+  },
+  {
+    "name": "2fa: the clock never moves on",
+    "file": "src/hooks/use-now.ts",
+    "find": "        schedule();\n      }, 1000",
+    "replace": "      }, 1000",
+    "tests": [
+      "tests/platform/auth/use-now.test.ts"
     ]
   }
 ]

@@ -56,6 +56,14 @@
     "1906": "This review was just changed by someone else. It has been refreshed.",
     "1907": "You can't mark your own review as helpful.",
     "1908": "One of the photos isn't valid any more. Please remove it and upload it again.",
-    "9001": "You don't have permission to do this."
+    "9001": "You don't have permission to do this.",
+    "2203": "This account has been locked. Please contact an administrator.",
+    "2220": "That code is not right. Please check it and try again.",
+    "2221": "The code has expired or is no longer valid. Please sign in again.",
+    "2222": "You entered a wrong code too many times. Please sign in again.",
+    "2223": "You have used all your code resends. Please sign in again.",
+    "2224": "A code was just sent. Please wait 60 seconds before asking for another.",
+    "2225": "Too many sign-in attempts in one hour. Please try again later.",
+    "2301": "We could not send the email with the code. Please try again in a few minutes."
   }
 }

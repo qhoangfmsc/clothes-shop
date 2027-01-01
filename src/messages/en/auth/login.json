@@ -12,7 +12,8 @@
     "continue": "Continue with Google",
     "signingIn": "Signing in...",
     "failed": "Login failed. Please try again.",
-    "cancelled": "Google sign-in was cancelled or failed."
+    "cancelled": "Google sign-in was cancelled or failed.",
+    "rateLimited": "Too many requests. Please try again in a few minutes."
   },
   "consent": {
     "label": "I have read and agree to the <terms>Terms of Service</terms> and <privacy>Privacy Policy</privacy>.",
@@ -31,5 +32,22 @@
       "message": "Please start again from the app."
     },
     "denied": "This account has no admin access. Choose another account."
+  },
+  "twoFactor": {
+    "title": "Confirm your sign-in",
+    "instruction": "Enter the 6-digit code sent to {email}.",
+    "codeLabel": "6-digit code",
+    "submit": "Confirm",
+    "verifying": "Confirming...",
+    "expiresIn": "Code expires in {time}",
+    "expired": "The code has expired. Send a new one.",
+    "resend": "Resend code",
+    "resendIn": "Resend in {seconds} s",
+    "resending": "Sending...",
+    "resendsLeft": "{count} resends left",
+    "resent": "A new code was sent. The old one no longer works.",
+    "back": "Back to sign in",
+    "rateLimited": "Too many requests. Please try again in a few minutes.",
+    "failed": "Could not confirm. Please try again."
   }
 }

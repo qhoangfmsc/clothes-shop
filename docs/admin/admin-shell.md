@@ -1,6 +1,6 @@
 # Admin shell (layout, sidebar, cổng vào)
 
-> **Nhóm:** Admin · **Route:** `/[locale]/admin/*` · **Cập nhật:** 2026-10-23
+> **Nhóm:** Admin · **Route:** `/[locale]/admin/*` · **Cập nhật:** 2027-01-01
 > **Code:** `src/app/[locale]/(admin)/layout.tsx` · `(admin)/AdminLayoutClient.tsx` · `(admin)/admin/page.tsx` · `src/app/[locale]/_components/PendingCountsProvider.tsx`
 
 ## 1. Tóm tắt module
@@ -19,7 +19,7 @@ Khung chung của toàn bộ khu quản trị: kiểm tra quyền vào khu admin
 | Submodule | Chức năng |
 |---|---|
 | Layout server | Kiểm tra locale, `ScopedMessages scope="admin"`, metadata `admin.shell.meta` (`noindex`) |
-| `AdminGuard` | Chặn người không có quyền vào admin |
+| `AdminGuard` | Chỉ cho `role === "admin"` vào; khách chuyển `/login` |
 | Kiểm tra quyền theo route | So khớp `pathname` với mục sidebar → yêu cầu permission tương ứng |
 | `AdminPasswordGate` | Nhập mật khẩu hệ thống, TTL 15 phút |
 | Sidebar | Logo, Dashboard, bốn nhóm điều hướng, thông tin người dùng, đăng xuất; cột cố định từ `lg` (`left: var(--page-edge)`, bám mép trái cột `body` tối đa `--page-max-w`), drawer trượt ra dưới `lg` |
@@ -31,7 +31,7 @@ Khung chung của toàn bộ khu quản trị: kiểm tra quyền vào khu admin
 
 ### 4.1 Thứ tự chặn trong `AdminLayoutClient`
 
-1. `AdminGuard`: `canAccessAdmin(user)` (role `admin` hoặc có permission) — sai → `AccessDeniedScreen` (`denied.adminRequired`).
+1. `AdminGuard`: chưa đăng nhập (kể cả phiên vừa hết) → chuyển `/login`; đã đăng nhập mà `canAccessAdmin(user)` sai (`role` khác `admin`, dù có permission) → `AccessDeniedScreen` (`denied.adminRequired`).
 2. `routeAllowed`: tìm mục sidebar khớp `pathname` (bằng hoặc bắt đầu bằng `href/`); nếu mục có `permission` mà user thiếu → `AccessDeniedScreen` (`denied.route`).
 3. `AdminPasswordGate` bọc nội dung. Thứ tự này đảm bảo người không đủ quyền không bị hỏi mật khẩu (xem [auth](../platform/auth.md) mục 4.7).
 

@@ -1,4 +1,4 @@
-import { expect } from "vitest";
+import { expect, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import { msg } from "@/tests/_support/messages";
 import AdminLayoutClient from "@/src/app/[locale]/(admin)/AdminLayoutClient";
@@ -34,10 +34,11 @@ export async function renderShell(options: ShellOptions = {}) {
     { as, locale, waitForAuth }
   );
   if (unlocked && waitForAuth !== false) {
-    /* The layout settles on the page or on a denial; ending a test before that leaks its counts request into the next test */
+    /* The layout settles on the page, on a denial or on the move to /login; ending a test before that leaks its counts request into the next test */
     const shown = () => screen.queryByText("page content");
+    const sentToLogin = () => vi.mocked(navigation.router.replace).mock.calls.some(([to]) => to === "/login");
     const denied = ["admin.shell.denied.route.title", "admin.shell.denied.adminRequired.title"].map((key) => msg(key, locale ?? "vi"));
-    await waitFor(() => expect(shown() ?? denied.map((title) => screen.queryByText(title)).find(Boolean)).toBeTruthy());
+    await waitFor(() => expect(shown() ?? denied.map((title) => screen.queryByText(title)).find(Boolean) ?? sentToLogin()).toBeTruthy());
     if (shown()) await waitFor(() => expect(calls.counts).toBeGreaterThan(0));
   }
   return { calls, ...view };

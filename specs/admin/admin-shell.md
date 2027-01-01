@@ -1,6 +1,6 @@
 # Admin shell (khung quản trị) — Tech spec
 
-> **Nhóm:** Admin · **Cập nhật:** 2026-10-23 · **Trạng thái:** Implemented
+> **Nhóm:** Admin · **Cập nhật:** 2027-01-01 · **Trạng thái:** Implemented
 > **Doc:** [admin/admin-shell](../../docs/admin/admin-shell.md) · **Test:** `tests/admin/admin-shell/`
 
 ## 1. Bối cảnh & mục tiêu
@@ -70,14 +70,14 @@ Chuỗi qua `admin.shell`; kích thước `rem`; điều khiển 44px trên cả
 ## 6. Luồng sống còn & kế hoạch test
 
 **Phạm vi:** toàn module
-**Chiều kiểm thử:** auth = có (khách và người mua bị chặn, admin vào được) · permission = có (admin đủ quyền thấy mọi mục; admin thiếu quyền chỉ thấy mục được phép và bị từ chối khi gõ thẳng địa chỉ trang khác)
+**Chiều kiểm thử:** auth = có (khách về trang đăng nhập, người mua bị chặn, admin vào được) · permission = có (admin đủ quyền thấy mọi mục; admin thiếu quyền chỉ thấy mục được phép và bị từ chối khi gõ thẳng địa chỉ trang khác)
 
 | ID | Luồng | Tình huống | Danh tính | Tầng | Test |
 |---|---|---|---|---|---|
 | ADM-1 | Vào khung: admin đủ quyền thấy trang, thanh bên và vùng nội dung | đúng | admin đủ quyền | component | `tests/admin/admin-shell/shell.test.tsx` |
 | ADM-1P | Vào khung: admin thiếu quyền thấy trang được phép (tổng quan, đơn hàng, các mục không cần quyền, trang mới) | đúng | admin thiếu quyền | component | `tests/admin/admin-shell/shell.test.tsx` |
-| ADM-1G | Khách bị chặn bằng màn "cần quyền quản trị" có đường về cửa hàng; không hỏi mật khẩu, không gọi BE | đúng | khách | component | `tests/admin/admin-shell/shell.test.tsx` |
-| ADM-1U | Người mua hàng đã đăng nhập bị chặn như khách, không bị hỏi mật khẩu hệ thống | đúng | user | component | `tests/admin/admin-shell/shell.test.tsx` |
+| ADM-1G | Khách (chưa đăng nhập hoặc phiên vừa hết) được chuyển thẳng tới `/login`: không hiện trang, thanh bên hay màn từ chối; không hỏi mật khẩu, không gọi BE | đúng | khách | component | `tests/admin/admin-shell/shell.test.tsx` |
+| ADM-1U | Người mua hàng đã đăng nhập (kể cả tài khoản `role` user được cấp permission) bị chặn bằng màn "cần quyền quản trị" có đường về cửa hàng, không bị hỏi mật khẩu hệ thống, không chuyển trang | đúng | user | component | `tests/admin/admin-shell/shell.test.tsx` |
 | ADM-1E | Đang xác định phiên chỉ có chữ chờ, không nháy màn từ chối | lỗi | admin đủ quyền | component | `tests/admin/admin-shell/shell.test.tsx` |
 | ADM-2 | Admin thiếu quyền gõ thẳng địa chỉ trang không được phép: màn "từ chối truy cập", không hỏi mật khẩu, không gọi BE; tên trang chỉ bắt đầu giống mục menu không bị nhầm | đúng | admin thiếu quyền | component | `tests/admin/admin-shell/shell.test.tsx` |
 | ADM-3 | Mật khẩu hệ thống: hỏi trước mọi thứ, mở khung khi đúng rồi mới gọi BE, không hỏi lại khi còn hiệu lực, hỏi lại khi đổi trang sau 15 phút | đúng | admin đủ quyền | component | `tests/admin/admin-shell/shell.test.tsx` |
@@ -108,3 +108,4 @@ Thay đổi nhìn thấy được: không.
 ## 8. Lịch sử thay đổi
 
 - 2026-10-23 · Viết spec và test cho toàn module (batch 3), kiểm thử đột biến. Không đổi code.
+- 2027-01-01 · Khu quản trị chỉ cho `role === "admin"` (BE spec auth/0005 chặn role khác ở mọi route admin): `AdminGuard` không còn cho tài khoản `role` user có permission vào, và chuyển khách chưa đăng nhập hay vừa hết phiên tới `/login` thay vì màn từ chối. Sửa ADM-1G, ADM-1U; bỏ ca "nhân viên không phải admin được cấp quyền".
