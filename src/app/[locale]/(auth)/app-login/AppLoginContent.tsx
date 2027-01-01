@@ -5,10 +5,12 @@ import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import type { AuthUser } from "@/src/contexts/auth-context";
 import { BRAND_NAME } from "@/src/lib/brand";
+import { ApiError } from "@/src/lib/api";
 import { canAccessAdmin } from "@/src/lib/permissions";
 import { getRefreshToken } from "@/src/lib/session";
 import GoogleSignInButton from "../login/_components/GoogleSignInButton";
 import { buildAppLoginCallback, parseAppLoginParams } from "./_common/callback";
+import { claimAppLogin, STATE_REFUSED } from "./_common/claim";
 
 /* The same palette as the storefront's /login: the app has one colour scheme, none of its own for admin */
 function Shell({ title, children }: { title?: string; children: ReactNode }) {
@@ -32,13 +34,13 @@ const textClass = "m-0 font-primary text-base leading-[1.4] tracking-[-0.02em] t
 const alertClass = "m-0 font-primary text-base leading-[1.4] text-[var(--color-deep-rose)]";
 
 /* Always Google, always the account chooser: whatever web session the browser holds is neither read nor reused,
-   and only a sign-in finished on this page can hand a token over. */
+   and only a sign-in finished on this page, for a state the BE still accepts, can hand a token over. */
 export default function AppLoginContent() {
   const t = useTranslations("auth.login.app");
   const searchParams = useSearchParams();
   const params = useMemo(() => parseAppLoginParams(searchParams), [searchParams]);
   const [handing, setHanding] = useState(false);
-  const [problem, setProblem] = useState<"denied" | "failed" | null>(null);
+  const [problem, setProblem] = useState<"denied" | "failed" | "expired" | null>(null);
 
   const handleSignedIn = useCallback(
     (user: AuthUser | null) => {
@@ -54,7 +56,14 @@ export default function AppLoginContent() {
       }
       setProblem(null);
       setHanding(true);
-      window.location.replace(buildAppLoginCallback(params, refreshToken));
+      /* The token leaves only once the BE has accepted this state as issued by it, still fresh and unused */
+      claimAppLogin(params.state).then(
+        () => window.location.replace(buildAppLoginCallback(params, refreshToken)),
+        (error: unknown) => {
+          setHanding(false);
+          setProblem(error instanceof ApiError && error.errorCode === STATE_REFUSED ? "expired" : "failed");
+        }
+      );
     },
     [params]
   );
@@ -64,6 +73,16 @@ export default function AppLoginContent() {
       <Shell title={t("invalid.title")}>
         <p role="alert" className={textClass}>
           {t("invalid.message")}
+        </p>
+      </Shell>
+    );
+  }
+
+  if (problem === "expired") {
+    return (
+      <Shell title={t("expired.title")}>
+        <p role="alert" className={textClass}>
+          {t("expired.message")}
         </p>
       </Shell>
     );
